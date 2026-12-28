@@ -1276,7 +1276,7 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
     NSString *plmnPref = [[NSUserDefaults standardUserDefaults] stringForKey:[NSString stringWithFormat:@"plmn_pref_%@", slot]] ?: @"auto";
     if (plmnPref.length == 5) {
         NSInteger v = plmnPref.integerValue;
-        if (v >= 46000 && v <= 46020 && [plmnPref hasPrefix:@"46"]) {
+        if ((v >= 46000 && v <= 46020 && [plmnPref hasPrefix:@"46"]) || [plmnPref isEqualToString:@"45407"]) {
             if (sub.length) [sub appendString:@" · "];
             [sub appendFormat:@"PLMN %@", plmnPref];
         }
@@ -1294,6 +1294,7 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
         @[@"自动识别", @""],
         @[@"中国移动", @"cmcc"],
         @[@"中国联通", @"unicom"],
+        @[@"CUniq HK", @"cuniq"],
         @[@"中国电信", @"telecom"],
         @[@"中国广电", @"cbn"]
     ];
@@ -1343,6 +1344,9 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
         [entries addObject:@[@"46009（09 号段/部分卡）", @"46009", @"unicom"]];
         [entries addObject:@[@"46006", @"46006", @"unicom"]];
         [entries addObject:@[@"46010", @"46010", @"unicom"]];
+    } else if ([cType isEqualToString:@"cuniq"]) {
+        [entries addObject:@[@"自动（跟随 CUniq HK SIM）", @"auto", @"cuniq"]];
+        [entries addObject:@[@"45407（香港 CUniq HK）", @"45407", @"cuniq"]];
     } else if ([cType isEqualToString:@"cmcc"]) {
         [entries addObject:@[@"自动（跟随 SIM 归属域，推荐）", @"auto", @"cmcc"]];
         [entries addObject:@[@"46000", @"46000", @"cmcc"]];
@@ -1361,6 +1365,7 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
         [entries addObject:@[@"自动（跟随 SIM 默认）", @"auto", @""]];
         [entries addObject:@[@"联通 46001", @"46001", @"unicom"]];
         [entries addObject:@[@"联通 46009", @"46009", @"unicom"]];
+        [entries addObject:@[@"CUniq HK 45407", @"45407", @"cuniq"]];
         [entries addObject:@[@"移动 46000", @"46000", @"cmcc"]];
         [entries addObject:@[@"移动 46002", @"46002", @"cmcc"]];
         [entries addObject:@[@"移动 46008", @"46008", @"cmcc"]];
@@ -1426,7 +1431,7 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
     NSString *slot = (sender.tag == 201) ? @"1" : @"2";
     NSString *cType = [eng normalizeCarrierType:[self manualTypeForSlot:slot] forSlot:slot];
     if ([cType isEqualToString:@"unknown"]) {
-        [self showAlert:@"未识别该卡运营商" msg:@"SIM 卡暂未上报运营商信息。请点卡片右上角的「更改」手动选择中国移动 / 联通 / 电信 / 广电后再开启。"];
+        [self showAlert:@"未识别该卡运营商" msg:@"SIM 卡暂未上报运营商信息。请点卡片右上角的「更改」手动选择中国移动 / 联通 / 电信 / 广电 / CUniq HK 后再开启。"];
         return;
     }
     NSString *title = [eng carrierTitleForType:cType];
@@ -1663,7 +1668,7 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
         "• 第二步：设置 → 蜂窝网络 → SIM 卡应用程序（卡贴菜单）→ 点一次「重启 SIM 卡」，等待 10～20 秒。\n"
         "• 仍不行：回来点对应卡片的「恢复配置」，关机重启还原官方配置。\n\n"
         "## 5. 能上网但打不了电话（VoLTE / VoNR）怎么办？\n"
-        "• 原理：上网和打电话是两套通道。打电话需要先注册到运营商的 IMS 语音核心网，IMS 归属域与 PLMN（如联通 46001/46009、移动 46000/46002/46008）绑定。若写入的 IMS 归属域与你 SIM 卡真实归属不一致，就会出现能上网但打不了电话。\n"
+        "• 原理：上网和打电话是两套通道。打电话需要先注册到运营商的 IMS 语音核心网，IMS 归属域与 PLMN（如联通 46001/46009、CUniq HK 45407、移动 46000/46002/46008）绑定。若写入的 IMS 归属域与你 SIM 卡真实归属不一致，就会出现能上网但打不了电话。\n"
         "• 解决办法：新版「自动」模式已对齐官方原生配置，移除了移动（mnc000）和联通（mnc001）的硬编码 CarrierDomain，请先更新后点「开启 5G/5GA」重新写入并关机重启。若仍打不了，点本卡右上角「更改」→「PLMN 归属域」手动切换具体 PLMN（如联通 46001/46009，移动 46000/46002/46004/46007/46008），写入后【关机重启】测试通话。\n"
         "• 也请确认：该号码本身已开通 VoLTE 高清通话业务，卡贴解锁处于正常状态。\n\n"
         "## 6. 四家运营商方案、独立 5G 开关与安全备份说明\n"

@@ -2,6 +2,11 @@
 
 所有重要变更均记录于此。版本号遵循 `<CFBundleShortVersionString> (build <CFBundleVersion>)`。
 
+## [Unreleased]
+
+### 新增
+- 支持 CUniq HK（PLMN `45407`）：单独使用官方 `Unicom_hk.bundle` 74.0 资源与 `overrides_V53_V54_V57.der.pri`（PRI revision `0.1.161`），并通过独立 `CUniqHK5GA.bundle` 写入和校验。
+
 ## [1.4.0] (build 14) - 2026-12-27
 
 基于稳定基线 `v1.3.3` 重新梳理与修复；此前 `v1.3.4～v1.3.9` 因稳定性与目录解锁回退问题已全部弃用。

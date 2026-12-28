@@ -20,18 +20,19 @@ flowchart TD
     ENG --> BAK
 ```
 
-## 2. 四家运营商配置矩阵
+## 2. 五家运营商配置矩阵
 
 | 运营商 | `type` | `mccmncList` | 系统原生 Bundle | 自建 PRI 载体目录 | 官方 `74.0.2` `IMSConfig.SIM` | 底稿文件（写入 Overlay） |
 | --- | --- | --- | --- | --- | --- | --- |
 | 中国广电 | `cbn` | `46015` | `CBN_cn.bundle` | `CarrierLab.bundle` | 无（动态匹配） | `cbn_official_base.plist`（兜底 `cbn_73_fallback.plist`） |
 | 中国移动 | `cmcc` | `46000/02/04/07/08/13` | `CMCC_cn.bundle` | `CMCC5GA.bundle` | 无（动态匹配） | `cmcc_official_742_clean.plist` |
 | 中国联通 | `unicom` | `46001/06/09/10` | `Unicom_cn.bundle` | `Unicom5GA.bundle` | 无（动态匹配） | `unicom_official_742_clean.plist` |
+| CUniq HK | `cuniq` | `45407` | `Unicom_hk.bundle` | `CUniqHK5GA.bundle` | 无（动态匹配） | `cuniq_official_742_clean.plist` |
 | 中国电信 | `telecom` | `46011/03/05/12` | `ChinaTelecom_USIM_cn.bundle` | `Telecom5GA.bundle` | `mnc011`（保留官方值） | `telecom_official_742_clean.plist` |
 
 **统一策略（v1.4.0+）**：
-- 四家 PRI 版本均为 `6.2.162`（`overrides_V53_V54_V57.der.pri`），27 项官方签名原件在 `StandaloneEngine.m` 内以 SHA-256 强校验。
-- 写入 Overlay（`73.0` 与 `74.0.2`）时统一强制开启：
+- 中国大陆四家 PRI 版本为 `6.2.162`；CUniq HK 的 `overrides_V53_V54_V57.der.pri` 版本为 `0.1.161`。既有签名原件与 CUniq HK 新增资源均由 `StandaloneEngine.m` 以 SHA-256 强校验。
+- 写入 Overlay（`73.0` 与 `74.0.2`）时，对五家配置统一强制开启：
   - `Show5GStandaloneSwitch = YES`（控制设置里「独立 5G」开关可见）
   - `Enable5GStandaloneByDefault = YES`（默认启用 SA）
   - `DataIndicatorOverrideForNRMmwave = 'NRCA'`（保留 5GA 标识）

@@ -11,7 +11,7 @@
 
 ## 2. 目录速览
 - `CBN5GTool/`：App 核心源码（`StandaloneEngine.h/.m` 引擎与备份模块、`ViewController.m` 主页/备份管理/日志/赞赏/指南、`CBNTrace.m` 崩溃与启动轨迹、`Info.plist` 版本元数据）。
-- `Resources/`：四家运营商 Overlay 底稿（可改）、27 项苹果官方带签名原件（**严禁改动**）、启动图与双收款码（`donate_qr.jpg` 支付宝、`donate_wechat.jpg` 微信）。
+- `Resources/`：五家运营商 Overlay 底稿（可改）、27 项既有苹果官方带签名原件（**严禁改动**），以及独立的 CUniq HK 74.0 资源（PRI revision 0.1.161，源资产均哈希锁定）、启动图与双收款码（`donate_qr.jpg` 支付宝、`donate_wechat.jpg` 微信）。
 - `Vendor/WQAccess/`：第三方 GPL-3.0 授权库（无必要不改动）。
 - `scripts/build_ipa_linux.sh`：Linux / GitHub Actions 云端 arm64 未签名 IPA 构建脚本。
 - `scripts/verify_repo.py`：跨平台纯标准库静态门禁校验脚本（plist、不变量、SHA-256、ObjC 语法与选择器）。
@@ -21,9 +21,9 @@
 - `packages/`：历史稳定未签名安装包备用（当前含 `Operator5GA_1.3.3_unsigned.ipa`）。
 
 ## 3. 绝对红线（NEVER）
-1. **绝不修改 27 项 SHA-256 锁定的苹果签名原件**：`*_bundle_*.plist`、`*_pri.der.pri`、`cbn_official_6162.der.pri`、`*_sig_*.plist`。变更会导致签名校验失败与安装中止。
+1. **绝不修改 27 项既有 SHA-256 锁定的苹果签名原件**：`*_bundle_*.plist`、`*_pri.der.pri`、`cbn_official_6162.der.pri`、`*_sig_*.plist`。CUniq HK 新增源资产也必须保持原字节并通过 SHA-256 校验。
 2. **绝不在自动模式硬编码 `cmcc` / `unicom` / `cbn` 的 `IMSConfig.SIM.CarrierDomain`**：官方 `CMCC_cn.ipcc`、`Unicom_cn.ipcc`、`CBN_cn.ipcc` 均无 `IMSConfig.SIM`；写死 `mnc000`/`mnc001` 会导致非 `46000`/`46001` 号码能上网但打不了电话。仅官方 `ChinaTelecom_USIM_cn.ipcc` 原生含 `mnc011`。
-3. **四家 Overlay 底稿与写入逻辑必须保持独立 5G 开关开启**：`Show5GStandaloneSwitch = YES`、`Enable5GStandaloneByDefault = YES`、`DataIndicatorOverrideForNRMmwave = 'NRCA'`（兼容 `73.0` 与 `74.0.2`）。
+3. **五家 Overlay 底稿与写入逻辑必须保持独立 5G 开关开启**：`Show5GStandaloneSwitch = YES`、`Enable5GStandaloneByDefault = YES`、`DataIndicatorOverrideForNRMmwave = 'NRCA'`（兼容 `73.0` 与 `74.0.2`）。
 4. **路径前缀比较必须走 `SA_NormalizePrivateVar`**：iOS 上 `stringByStandardizingPath` 会剥离 `/private` 前缀，直接比对 `@"/private/var/mobile/..."` 会静默误判。
 5. **双卡同运营商共享 Overlay 禁止被 `otherRefs` 跳过写入**：仅对异网副卡做隔离保护；双移动/双联通/双电信必须同步更新共享的 `73.0` / `74.0.2` 文件。
 6. **备份与恢复红线**：恢复前必须预校验全部引用文件 SHA-256，并在写入前自动保存 `pre_restore_*` 安全点；`original_baseline` 不可删除；`importBackupFromURL:` 必须校验 `dirs`/`links`/`overlays`/`extra_files` 全路径不越界且文件名为单段；必须保持旧版 `safe_manual_v1`（`dirs: {}`）兼容。

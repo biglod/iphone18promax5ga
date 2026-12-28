@@ -124,7 +124,9 @@ pl = plistlib.load(open(os.path.join(app, "Info.plist"), "rb"))
 print("App version:", pl["CFBundleShortVersionString"], "build:", pl["CFBundleVersion"])
 assert pl["CFBundleShortVersionString"] == "1.4.0" and pl["CFBundleVersion"] == "14"
 for f in ["cmcc_pri.der.pri", "cmcc_sig_common.plist", "cmcc_sig_override.plist", "cmcc_official_base.plist",
-          "unicom_pri.der.pri", "telecom_pri.der.pri", "cbn_official_6162.der.pri", "cbn_official_base.plist",
+          "unicom_pri.der.pri", "cuniq_bundle_carrier.plist", "cuniq_bundle_info.plist",
+          "cuniq_bundle_root_override.plist", "cuniq_pri.der.pri", "cuniq_sig_common.plist", "cuniq_sig_override.plist",
+          "cuniq_official_742_clean.plist", "telecom_pri.der.pri", "cbn_official_6162.der.pri", "cbn_official_base.plist",
           "cbn_73_fallback.plist", "donate_qr.jpg", "donate_wechat.jpg",
           "cmcc_official_742_clean.plist", "unicom_official_742_clean.plist", "telecom_official_742_clean.plist"]:
     assert os.path.isfile(os.path.join(app, f)), "Missing resource: " + f

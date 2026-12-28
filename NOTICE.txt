@@ -15,5 +15,9 @@
 3. 运营商 Bundle / Overlay 配置适配思路
    - 参考自 CarrierLab、LockIPCC 等社区开源项目与公开技术分析。
 
+4. CUniq HK 官方 Carrier Bundle 数据
+   - 来源：j6js/iOS-Carrier-Bundles，`Unicom_hk.bundle`，iOS 27.3 / Carrier Bundle 74.0（commit `4bb84347f5e93064555b1430f0a53105221a9635`）。
+   - V53/V54/V57 PRI revision：`0.1.161`；随附 PRI 与签名源文件保持原字节并由 SHA-256 校验。
+
 依据 GNU GPL v3 第 10 条，本项目作为包含上述 GPL-3.0 代码的衍生作品，整体以 GPL-3.0-or-later 协议发布。
 请任何二次分发与修改者保留原版权声明、本 NOTICE 与 LICENSE，并公开对应源代码。

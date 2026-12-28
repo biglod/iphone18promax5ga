@@ -66,6 +66,7 @@ def check_carrier_invariants() -> None:
         "cbn_73_fallback.plist": None,
         "cmcc_official_742_clean.plist": None,
         "cmcc_official_base.plist": None,
+        "cuniq_official_742_clean.plist": None,
         "unicom_official_742_clean.plist": None,
         "unicom_official_base.plist": None,
         "telecom_official_742_clean.plist": "ims.mnc011.mcc460.3gppnetwork.org",
@@ -85,7 +86,7 @@ def check_carrier_invariants() -> None:
     ims_keys = set(cbn.get("IMSConfig", {}).keys())
     required_cbn_ims = {"ConferenceCalling", "Media", "SMS", "Signaling", "Voice", "XCAP"}
     assert required_cbn_ims.issubset(ims_keys), f"cbn_official_base.plist missing IMSConfig keys: {required_cbn_ims - ims_keys}"
-    print(f"[OK] Verified 8 overlay bases (SA=True, NRCA=NRCA, IMSConfig.SIM exact, CBN IMSConfig complete)")
+    print(f"[OK] Verified 9 overlay bases (SA=True, NRCA=NRCA, IMSConfig.SIM exact, CBN IMSConfig complete)")
 
 
 def check_objc_and_sha_pins() -> None:

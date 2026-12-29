@@ -241,6 +241,9 @@
                                    NULL, self, @selector(onOpenDonate));
     [_rootStack addArrangedSubview:donateCard];
 
+    UIView *sponsorCard = [self buildSponsorPosterCard];
+    if (sponsorCard) [_rootStack addArrangedSubview:sponsorCard];
+
     NSString *verText = [NSString stringWithFormat:@"v%@ (build %@) · 纯本地无联网\n开源免费 (GPL-3.0) · biglod · github.com/biglod/iphone18promax5ga",
                          [StandaloneEngine appVersionShort], [StandaloneEngine appBuildString]];
     UILabel *ver = MKLabel(verText, 12, UIFontWeightRegular, [UIColor tertiaryLabelColor]);
@@ -913,6 +916,112 @@
 }
 
 #pragma mark - 问题指南 / 日志 / 赞赏 / 协议声明
+
+- (UIView *)buildSponsorPosterCard {
+    NSString *p = [[NSBundle mainBundle] pathForResource:@"sponsor_banner" ofType:@"jpg"];
+    UIImage *img = p ? [UIImage imageWithContentsOfFile:p] : nil;
+    if (!img) return nil;
+
+    SA_GlassCard *card = [[SA_GlassCard alloc] initWithRadius:22.0 interactive:YES];
+    card.translatesAutoresizingMaskIntoConstraints = NO;
+    UIView *cv = card.contentView;
+
+    UIView *imgWrap = [[UIView alloc] init];
+    SA_ApplySquircle(imgWrap, 16.0);
+    imgWrap.clipsToBounds = YES;
+    imgWrap.userInteractionEnabled = NO;
+    imgWrap.translatesAutoresizingMaskIntoConstraints = NO;
+
+    UIImageView *imgV = [[UIImageView alloc] initWithImage:img];
+    imgV.contentMode = UIViewContentModeScaleAspectFill;
+    imgV.translatesAutoresizingMaskIntoConstraints = NO;
+    [imgWrap addSubview:imgV];
+
+    // 深色模式下轻度压暗白底海报，避免夜间刺眼
+    UIView *dim = [[UIView alloc] init];
+    dim.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *tc) {
+        return (tc.userInterfaceStyle == UIUserInterfaceStyleDark)
+            ? [UIColor colorWithWhite:0.0 alpha:0.12]
+            : [UIColor clearColor];
+    }];
+    dim.translatesAutoresizingMaskIntoConstraints = NO;
+    [imgWrap addSubview:dim];
+
+    UIView *badge = [[UIView alloc] init];
+    badge.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.46];
+    SA_ApplySquircle(badge, 10.0);
+    badge.translatesAutoresizingMaskIntoConstraints = NO;
+    UILabel *badgeL = MKLabel(@"赞助 · 第三方", 10, UIFontWeightSemibold, [UIColor whiteColor]);
+    badgeL.numberOfLines = 1;
+    [badge addSubview:badgeL];
+    [imgWrap addSubview:badge];
+
+    UILabel *capL = MKLabel(@"小钢科技 GSM · iPhone 解锁服务", 12, UIFontWeightMedium, CBNInk());
+    capL.numberOfLines = 1;
+    capL.userInteractionEnabled = NO;
+    UILabel *ctaL = MKLabel(@"前往了解 ›", 12, UIFontWeightSemibold, CBNBlue());
+    ctaL.numberOfLines = 1;
+    ctaL.userInteractionEnabled = NO;
+    [ctaL setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+
+    UIStackView *capRow = [[UIStackView alloc] initWithArrangedSubviews:@[capL, ctaL]];
+    capRow.axis = UILayoutConstraintAxisHorizontal;
+    capRow.alignment = UIStackViewAlignmentCenter;
+    capRow.spacing = 8;
+    capRow.userInteractionEnabled = NO;
+    capRow.translatesAutoresizingMaskIntoConstraints = NO;
+
+    [cv addSubview:imgWrap];
+    [cv addSubview:capRow];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [imgWrap.topAnchor constraintEqualToAnchor:cv.topAnchor constant:8],
+        [imgWrap.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:8],
+        [imgWrap.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-8],
+        [imgWrap.heightAnchor constraintEqualToAnchor:imgWrap.widthAnchor multiplier:(2.0 / 3.0)],
+
+        [imgV.topAnchor constraintEqualToAnchor:imgWrap.topAnchor],
+        [imgV.bottomAnchor constraintEqualToAnchor:imgWrap.bottomAnchor],
+        [imgV.leadingAnchor constraintEqualToAnchor:imgWrap.leadingAnchor],
+        [imgV.trailingAnchor constraintEqualToAnchor:imgWrap.trailingAnchor],
+
+        [dim.topAnchor constraintEqualToAnchor:imgWrap.topAnchor],
+        [dim.bottomAnchor constraintEqualToAnchor:imgWrap.bottomAnchor],
+        [dim.leadingAnchor constraintEqualToAnchor:imgWrap.leadingAnchor],
+        [dim.trailingAnchor constraintEqualToAnchor:imgWrap.trailingAnchor],
+
+        [badge.topAnchor constraintEqualToAnchor:imgWrap.topAnchor constant:10],
+        [badge.trailingAnchor constraintEqualToAnchor:imgWrap.trailingAnchor constant:-10],
+        [badge.heightAnchor constraintEqualToConstant:20],
+        [badgeL.leadingAnchor constraintEqualToAnchor:badge.leadingAnchor constant:8],
+        [badgeL.trailingAnchor constraintEqualToAnchor:badge.trailingAnchor constant:-8],
+        [badgeL.centerYAnchor constraintEqualToAnchor:badge.centerYAnchor],
+
+        [capRow.topAnchor constraintEqualToAnchor:imgWrap.bottomAnchor constant:8],
+        [capRow.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:14],
+        [capRow.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-14],
+        [capRow.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor constant:-10]
+    ]];
+
+    card.userInteractionEnabled = YES;
+    [card addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(onOpenSponsor)]];
+    card.accessibilityTraits = UIAccessibilityTraitLink;
+    card.accessibilityLabel = @"第三方赞助商：小钢科技 GSM";
+    return card;
+}
+
+- (void)onOpenSponsor {
+    NSURL *url = [NSURL URLWithString:@"https://www.xgkjgsm.com"];
+    if (!url) return;
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"前往第三方赞助商官网"
+                                                              message:@"将在 Safari 中打开 xgkjgsm.com。\n\n本广告为第三方赞助展示，与本开源工具无隶属关系；交易与服务风险请自行判断。"
+                                                       preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"打开 Safari" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
+        [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
+    }]];
+    [self presentViewController:a animated:YES completion:nil];
+}
 
 - (void)onOpenLogs {
     [self.navigationController pushViewController:[[LogsViewController alloc] init] animated:YES];

@@ -241,6 +241,9 @@
                                    NULL, self, @selector(onOpenDonate));
     [_rootStack addArrangedSubview:donateCard];
 
+    UIView *sponsorCard = [self buildSponsorBannerCard];
+    [_rootStack addArrangedSubview:sponsorCard];
+
     NSString *verText = [NSString stringWithFormat:@"v%@ (build %@) · 纯本地无联网\n开源免费 (GPL-3.0) · biglod · github.com/biglod/iphone18promax5ga",
                          [StandaloneEngine appVersionShort], [StandaloneEngine appBuildString]];
     UILabel *ver = MKLabel(verText, 12, UIFontWeightRegular, [UIColor tertiaryLabelColor]);
@@ -913,6 +916,116 @@
 }
 
 #pragma mark - 问题指南 / 日志 / 赞赏 / 协议声明
+
+- (UIView *)buildSponsorBannerCard {
+    SA_GlassCard *card = [[SA_GlassCard alloc] initWithRadius:22.0 interactive:YES];
+    card.translatesAutoresizingMaskIntoConstraints = NO;
+    UIView *cv = card.contentView;
+
+    UIImageView *thumbV = [[UIImageView alloc] init];
+    NSString *p = [[NSBundle mainBundle] pathForResource:@"sponsor_thumb" ofType:@"jpg"];
+    UIImage *img = p ? [UIImage imageWithContentsOfFile:p] : nil;
+    if (img) {
+        thumbV.image = img;
+        thumbV.contentMode = UIViewContentModeScaleAspectFill;
+    } else {
+        thumbV.image = [UIImage systemImageNamed:@"lock.open.fill"];
+        thumbV.tintColor = CBNBlue();
+        thumbV.contentMode = UIViewContentModeCenter;
+        thumbV.backgroundColor = [CBNBlue() colorWithAlphaComponent:0.12];
+    }
+    SA_ApplySquircle(thumbV, 14.0);
+    thumbV.clipsToBounds = YES;
+    thumbV.userInteractionEnabled = NO;
+    thumbV.translatesAutoresizingMaskIntoConstraints = NO;
+
+    UILabel *titleL = MKLabel(@"小钢科技 GSM", 15.5, UIFontWeightBold, CBNInk());
+    titleL.numberOfLines = 1;
+    titleL.userInteractionEnabled = NO;
+
+    UIView *pill = [[UIView alloc] init];
+    pill.backgroundColor = [UIColor tertiarySystemFillColor];
+    SA_ApplySquircle(pill, 6.0);
+    pill.userInteractionEnabled = NO;
+    pill.translatesAutoresizingMaskIntoConstraints = NO;
+    UILabel *pillL = MKLabel(@"赞助", 10, UIFontWeightSemibold, CBNSub());
+    pillL.numberOfLines = 1;
+    [pill addSubview:pillL];
+
+    UIStackView *titleRow = [[UIStackView alloc] initWithArrangedSubviews:@[titleL, pill]];
+    titleRow.axis = UILayoutConstraintAxisHorizontal;
+    titleRow.alignment = UIStackViewAlignmentCenter;
+    titleRow.spacing = 6;
+    titleRow.userInteractionEnabled = NO;
+
+    UILabel *line1 = MKLabel(@"卡贴机解锁 · 告别卡贴束缚", 12.5, UIFontWeightMedium, CBNInk());
+    line1.numberOfLines = 1;
+    line1.lineBreakMode = NSLineBreakByTruncatingTail;
+    line1.userInteractionEnabled = NO;
+
+    UILabel *line2 = MKLabel(@"美/加主流运营商 · xgkjgsm.com", 11, UIFontWeightRegular, CBNSub());
+    line2.numberOfLines = 1;
+    line2.lineBreakMode = NSLineBreakByTruncatingTail;
+    line2.userInteractionEnabled = NO;
+
+    UIStackView *textStack = [[UIStackView alloc] initWithArrangedSubviews:@[titleRow, line1, line2]];
+    textStack.axis = UILayoutConstraintAxisVertical;
+    textStack.alignment = UIStackViewAlignmentLeading;
+    textStack.spacing = 3;
+    textStack.userInteractionEnabled = NO;
+    textStack.translatesAutoresizingMaskIntoConstraints = NO;
+
+    UIButton *cta = MKCfgBtn(@"了解", nil, YES, CBNBlue(), [UIColor whiteColor], 13);
+    UIButtonConfiguration *ctaCfg = cta.configuration;
+    ctaCfg.contentInsets = NSDirectionalEdgeInsetsMake(6, 14, 6, 14);
+    cta.configuration = ctaCfg;
+    [cta addTarget:self action:@selector(onOpenSponsor) forControlEvents:UIControlEventTouchUpInside];
+    [cta setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [cta setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+
+    for (UIView *v in @[thumbV, textStack, cta]) [cv addSubview:v];
+    [NSLayoutConstraint activateConstraints:@[
+        [card.heightAnchor constraintGreaterThanOrEqualToConstant:88],
+        [thumbV.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:14],
+        [thumbV.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor],
+        [thumbV.widthAnchor constraintEqualToConstant:56],
+        [thumbV.heightAnchor constraintEqualToConstant:56],
+
+        [pill.heightAnchor constraintEqualToConstant:17],
+        [pillL.leadingAnchor constraintEqualToAnchor:pill.leadingAnchor constant:6],
+        [pillL.trailingAnchor constraintEqualToAnchor:pill.trailingAnchor constant:-6],
+        [pillL.centerYAnchor constraintEqualToAnchor:pill.centerYAnchor],
+
+        [textStack.leadingAnchor constraintEqualToAnchor:thumbV.trailingAnchor constant:12],
+        [textStack.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor],
+        [textStack.topAnchor constraintGreaterThanOrEqualToAnchor:cv.topAnchor constant:14],
+        [textStack.bottomAnchor constraintLessThanOrEqualToAnchor:cv.bottomAnchor constant:-14],
+        [textStack.trailingAnchor constraintLessThanOrEqualToAnchor:cta.leadingAnchor constant:-10],
+
+        [cta.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-14],
+        [cta.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor],
+        [cta.heightAnchor constraintEqualToConstant:34]
+    ]];
+
+    card.userInteractionEnabled = YES;
+    [card addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(onOpenSponsor)]];
+    card.accessibilityTraits = UIAccessibilityTraitLink;
+    card.accessibilityLabel = @"第三方赞助商：小钢科技 GSM";
+    return card;
+}
+
+- (void)onOpenSponsor {
+    NSURL *url = [NSURL URLWithString:@"https://www.xgkjgsm.com"];
+    if (!url) return;
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"前往第三方赞助商官网"
+                                                              message:@"将在 Safari 中打开 xgkjgsm.com。\n\n本广告为第三方赞助展示，与本开源工具无隶属关系；交易与服务风险请自行判断。"
+                                                       preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"打开 Safari" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
+        [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
+    }]];
+    [self presentViewController:a animated:YES completion:nil];
+}
 
 - (void)onOpenLogs {
     [self.navigationController pushViewController:[[LogsViewController alloc] init] animated:YES];

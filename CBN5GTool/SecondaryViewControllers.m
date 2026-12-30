@@ -170,43 +170,43 @@
             @"items": @[
                 @{
                     @"id": @"no_5ga",
-                    @"title": @"刷完没生效 / 掉 4G / 无 5GA",
-                    @"sub": @"关机重启、蜂窝选项与基站覆盖",
+                    @"title": @"手动切换 4G、5G 与自动 5G",
+                    @"sub": @"看懂数据线路、弱网回落和 5G-A",
                     @"icon": @"antenna.radiowaves.left.and.right",
                     @"color": CBNBlue(),
-                    @"actionTitle": @"打开本 App 系统设置",
-                    @"actionKind": @"settings",
-                    @"body": @"# 刷完没生效 / 掉 4G / 无 5GA\n\n## 1. 必须手动关机再开机\n长按电源键 + 音量键滑动关机，等屏幕全黑约 10 秒再开机。只开关飞行模式不会重读 PRI。\n\n## 2. 检查蜂窝选项\n设置 → 蜂窝网络 → 对应 SIM → 蜂窝数据选项（语音与数据）→ 选「启用 5G」或「自动 5G」，等 1～2 分钟注册。\n\n## 3. 没有 5GA 标怎么办\n5GA 需要当地基站开通 3CC / 5G-A（如 n41 / n79 多载波聚合）且信号良好；普通 5G 覆盖区只显示 5G 属正常现象。"
+                    @"actionTitle": @"",
+                    @"actionKind": @"",
+                    @"body": @"# 选择日常网络模式\n\n设置 → 蜂窝网络 → 选择号码或「蜂窝数据选项」→ 语音与数据。可选项以系统和运营商为准。\n\n## 优先用哪种网络？\n• 启用 5G：有可用的 5G 时优先使用；弱网仍可能回落。\n• 自动 5G：系统会在 5G 优势不明显时选择 LTE。\n• 4G / LTE：需要手动用 4G 时选这一项。\n\n## 什么时候用上 5G-A？\n在 5G 模式下由手机和网络协商。首页显示系统报告的制式，NR 或 NSA 不能证明本次发生了载波聚合。\n\n## 两条线路怎么区分？\n数据线路按系统服务标识匹配，不按卡号猜测。下方的卡片只检查当前配置文件。回到首页可刷新，不需要让助手常驻。"
                 },
                 @{
                     @"id": @"no_service",
                     @"title": @"某张卡突然「无服务」",
-                    @"sub": @"开关号码、卡贴重启或恢复本卡",
+                    @"sub": @"区分系统无服务和助手未读到信息",
                     @"icon": @"exclamationmark.triangle.fill",
                     @"color": [UIColor systemOrangeColor],
-                    @"actionTitle": @"打开本 App 系统设置",
-                    @"actionKind": @"settings",
-                    @"body": @"# 某张卡突然「无服务」\n\n## 排查顺序\n• 第一步：设置 → 蜂窝网络 → 对应号码 → 关闭再打开「启用此号码」。\n• 第二步：进入「SIM 卡应用程序（卡贴菜单）」点一次「重启 SIM 卡」，等待 10～20 秒。\n• 第三步：仍无服务，回本 App 主页点对应卡片「恢复配置」，关机等 10 秒再开机。"
+                    @"actionTitle": @"",
+                    @"actionKind": @"",
+                    @"body": @"# 先看系统里的号码\n\n助手没有读到配置，不代表号码无服务。请在「设置 → 蜂窝网络」确认对应号码已启用。\n\n如果系统也显示无服务，请在覆盖正常的地方检查号码、套餐和运营商设置。仍不能接打电话时请联系运营商。"
                 },
                 @{
                     @"id": @"no_call",
                     @"title": @"能上网但打不了电话",
-                    @"sub": @"VoLTE / VoNR 与 PLMN 归属域",
+                    @"sub": @"数据注册不等于语音可用",
                     @"icon": @"phone.down.fill",
                     @"color": [UIColor systemRedColor],
                     @"actionTitle": @"",
                     @"actionKind": @"",
-                    @"body": @"# 能上网但打不了电话\n\n## 原因\n上网与通话走不同通道，通话需要注册 IMS 语音网，归属域与号码 PLMN 绑定。\n\n## 解决办法\n• 默认请先用「自动」模式重新写入并关机重启（已移除移动/联通硬编码 CarrierDomain）。\n• 仍打不了：点卡片右上角「更改」→「PLMN 归属域」，选对应号段（联通 46001/46009，移动 46000/46002/46004/46007/46008，电信 46011/46003/46005），重刷并关机重启测试。\n• 同时确认号码已开通 VoLTE 高清通话业务。"
+                    @"body": @"# 上网正常，电话异常\n\n先确认默认语音号码和出现异常的线路是否一致。可在系统里切到 4G / LTE 对照一次，再联系运营商核查语音业务和注册情况。\n\n保存 PLMN 偏好不代表 IMS 已注册。不要靠反复猜测归属码排障。"
                 },
                 @{
                     @"id": @"dual_sim",
-                    @"title": @"双卡通话另一卡无服务 / 30 秒掉网",
-                    @"sub": @"DSDS 硬件机制与允许切换蜂窝数据",
+                    @"title": @"双卡通话时另一条线路不可用",
+                    @"sub": @"检查默认语音和数据号码",
                     @"icon": @"simcard.2.fill",
                     @"color": [UIColor systemTealColor],
                     @"actionTitle": @"",
                     @"actionKind": @"",
-                    @"body": @"# 双卡通话异常说明\n\n## 1. DSDS 单通机制\niPhone 是双卡双待单通：一张卡通话占住射频时，另一张卡无信号或约 20～30 秒变无服务属正常硬件限制，挂断几秒后自动恢复。\n\n## 2. 必开选项\n设置 → 蜂窝网络 → 蜂窝数据 → 开启「允许切换蜂窝数据」，否则非数据卡通话时两边都会断网，也更容易弹出无法上网提示。\n\n## 3. VoNR 回退\n若电信 / 联通通话时仍断网或挂断后长期无服务，可在「语音与数据」里关闭「独立 5G 语音（VoNR）」回退 VoLTE（保留 5G/5GA 上网）。"
+                    @"body": @"# 双卡通话时的数据线路\n\n通话时另一条线路的服务可能暂时受限。请在「设置 → 蜂窝网络 → 蜂窝数据」查看默认数据号码和「允许切换蜂窝数据」。\n\n如果挂断后仍无服务，或切回数据号码后不能上网，请核对两条线路各自的网络状态。"
                 }
             ]
         },
@@ -215,23 +215,23 @@
             @"items": @[
                 @{
                     @"id": @"signing",
-                    @"title": @"签名到期 / 素材异常 / 哈希报错",
-                    @"sub": @"重签不影响已生效配置，可一键自检",
+                    @"title": @"签名到期 / 素材校验失败",
+                    @"sub": @"区分 App 可用性与网络注册",
                     @"icon": @"checkmark.shield.fill",
                     @"color": CBNGreen(),
                     @"actionTitle": @"一键运行 27 项素材自检",
                     @"actionKind": @"verify_assets",
-                    @"body": @"# 签名到期 / 素材异常 / 哈希报错\n\n## 1. 签名到期会掉 5GA 吗？\n不会。配置已写入系统目录并锁定，App 7 天到期打不开也不影响 5G/5GA。需要重新写入或恢复时，用同一 Bundle ID 覆盖重签安装即可（原备份不丢）。\n\n## 2. 提示 unicom_pri.der.pri 等哈希校验失败\n通常是下载/转存/签名工具丢包或第三方二改包导致。请从官方 GitHub Release 重新下载未签名包并核对 SHA-256，换常用工具（爱思 / AltStore / SideStore / Sideloadly）自签覆盖。"
+                    @"body": @"# 签名和素材\n\n签名到期可能影响助手启动。手机如何注册由系统与网络决定，不能根据 App 能否打开来判断。\n\n删除 App 前先将备份导出到独立位置。如果素材自检失败，请停止更改配置。"
                 },
                 @{
                     @"id": @"sticker",
-                    @"title": @"卡贴菜单改不动配置",
-                    @"sub": @"防回写锁说明与解锁步骤",
+                    @"title": @"改卡后如何判断线路状态",
+                    @"sub": @"配置、注册和通话分别看",
                     @"icon": @"lock.fill",
                     @"color": [UIColor systemIndigoColor],
                     @"actionTitle": @"",
                     @"actionKind": @"",
-                    @"body": @"# 卡贴菜单改不动配置\n\n## 原因\n开启 5G/5GA 后会给运营商目录加防回写锁（0555 + uchg），防止系统后台把 5GA 参数覆盖。\n\n## 操作顺序\n需要进卡贴菜单切换运营商或重新解锁时，先回本 App 主页对那张卡点「恢复配置」（会自动解锁目录为 0755），再进卡贴菜单操作。"
+                    @"body": @"# 改卡后的线路\n\n长文件名只能帮助核对配置的运营商和版本，不能证明卡槽归属、基带型号或语音注册成功。\n\n如当前引用冲突、版本未核对或双卡偏好不一致，先保留原状，避免改动另一条线路。"
                 }
             ]
         },
@@ -250,13 +250,13 @@
                 },
                 @{
                     @"id": @"backup",
-                    @"title": @"备份失效 / 重装丢失 / 兜底还原",
-                    @"sub": @"安全点机制、导出与官方纯净底稿",
+                    @"title": @"删除 App 前怎样留好备份",
+                    @"sub": @"把可用副本存到助手目录之外",
                     @"icon": @"clock.arrow.circlepath",
                     @"color": [UIColor systemOrangeColor],
                     @"actionTitle": @"前往安全备份与恢复",
                     @"actionKind": @"backups",
-                    @"body": @"# 备份失效 / 重装丢失 / 兜底还原\n\n## 1. 卸载重装会清空本地备份\n删除 App 或更换签名工具（Bundle ID 变更）会直接清空 Documents 里的所有备份。重要配置请先导出 .cbnbackup.json 保存。\n\n## 2. 恢复前自动留安全点\n无论主页「恢复配置」、备份页整包恢复还是兜底还原，都会先自动保存 pre_restore_* 安全点，选错可随时反悔。\n\n## 3. 官方纯净底稿（兜底）\n仅限 X80 完整模式机型：旧基线被废弃版本污染时可用「常规还原」，仍无效再用「强力重置」（有锁卡贴机慎用）。"
+                    @"body": @"# 删除 App 前先导出\n\n## 1. 留一份独立副本\n在「安全备份与恢复」点选备份 →「导出到文件」。请选择 iCloud 云盘或其他独立位置，确认能找到 .cbnbackup.json。备份可能含线路信息，请勿公开分享。\n\n## 2. 区分卸载与删除\niOS 的「卸载 App」保留文稿与数据；「删除 App」会移除本地数据。导出文件不会让手机自动恢复配置。\n\n## 3. 重启后看什么？\n检查号码能否正常接打电话、使用蜂窝数据。重新注册、运营商设置更新或换卡后，网络状态可能变化。"
                 },
                 @{
                     @"id": @"logs",
@@ -348,10 +348,7 @@
     void (^handler)(UIViewController *) = nil;
     if (actTitle.length && actKind.length) {
         handler = ^(UIViewController *vc) {
-            if ([actKind isEqualToString:@"settings"]) {
-                NSURL *u = [NSURL URLWithString:UIApplicationOpenSettingsURLString];
-                if (u) [[UIApplication sharedApplication] openURL:u options:@{} completionHandler:nil];
-            } else if ([actKind isEqualToString:@"verify_assets"]) {
+            if ([actKind isEqualToString:@"verify_assets"]) {
                 __weak UIViewController *wvc = vc;
                 dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
                     NSDictionary *res = [[StandaloneEngine sharedEngine] verifyBundledAssets];
@@ -879,6 +876,8 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
     StandaloneEngine *_eng;
     NSArray<NSDictionary *> *_manualBackups;
     NSArray<NSDictionary *> *_autoBackups;
+    __weak UIDocumentPickerViewController *_exportPicker;
+    NSURL *_exportTempURL;
     BOOL _busy;
     UIActivityIndicatorView *_spinner;
     SA_AmbientBackdropView *_backdrop;
@@ -1047,7 +1046,7 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
             [s reloadBackups];
             if (created) {
                 [s showSimpleAlert:@"安全备份成功 ✅"
-                               msg:[NSString stringWithFormat:@"备注：%@\n软链：%@ 条 · Overlay：%@ 个 · 素材：%@ 个\n已通过 SHA-256 完整性校验，保存在 Documents/SafeBackups。",
+                               msg:[NSString stringWithFormat:@"备注：%@\n软链：%@ 条 · Overlay：%@ 个 · 素材：%@ 个\n已通过完整性校验，仅保存在本机。删除 App 前请另行导出。",
                                     created[@"title"] ?: @"手动备份", created[@"linkCount"] ?: @0, created[@"overlayCount"] ?: @0, created[@"extraFileCount"] ?: @0]];
             } else {
                 [s showSimpleAlert:(cancelled ? @"已取消" : @"备份未完成") msg:(err.localizedDescription ?: @"未知错误")];
@@ -1081,7 +1080,21 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
     }
 }
 
+- (void)finishExport {
+    if (_exportTempURL) [NSFileManager.defaultManager removeItemAtURL:_exportTempURL error:NULL];
+    _exportTempURL = nil;
+    _exportPicker = nil;
+}
+
+- (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)controller {
+    if (controller == _exportPicker) [self finishExport];
+}
+
 - (void)documentPicker:(UIDocumentPickerViewController *)controller didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+    if (controller == _exportPicker) {
+        [self finishExport];
+        return;
+    }
     NSURL *url = urls.firstObject;
     if (!url) return;
     [self setBusyState:YES title:@"正在导入…" cancellable:NO];
@@ -1119,7 +1132,7 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    if (section == 2) return @"每次恢复或兜底前自动保存安全点；重装或换签名工具会清空本地备份，重要配置请先导出 .cbnbackup.json。";
+    if (section == 0) return @"删除 App 前，点选下方备份 → 导出到文件。请保存到助手目录之外，确认能找到 .cbnbackup.json，不要公开分享。";
     return nil;
 }
 
@@ -1145,14 +1158,14 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
     UIImageSymbolConfiguration *ic = [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIFontWeightSemibold];
 
     if (indexPath.section == 0) {
-        NSArray *titles = @[@"立即创建安全备份", @"导入外部备份", @"官方纯净底稿（兜底）", @"清理旧自动快照"];
+        NSArray *titles = @[@"立即创建安全备份", @"导入外部备份", @"兜底还原与基线保护", @"清理旧自动快照"];
         NSArray *subs = @[
             @"保存双卡软链、全部 Overlay 与四家 PRI（SHA-256 校验）",
             @"导入 .cbnbackup.json 备份包",
-            @"常规还原或强力重置（不依赖旧备份）",
+            @"查看还原限制，导出原始基线",
             @"保留原始基线、全部手动备份与最近 3 份自动快照"
         ];
-        NSArray *syms = @[@"plus.circle.fill", @"square.and.arrow.down.fill", @"arrow.triangle.2.circlepath.circle.fill", @"trash.circle.fill"];
+        NSArray *syms = @[@"plus.circle.fill", @"square.and.arrow.down.fill", @"shield.lefthalf.filled", @"trash.circle.fill"];
         NSArray *colors = @[CBNBlue(), [UIColor systemIndigoColor], [UIColor systemOrangeColor], [UIColor systemTealColor]];
 
         cfg.text = titles[indexPath.row];
@@ -1269,8 +1282,8 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
     [sheet addAction:[UIAlertAction actionWithTitle:@"从该备份恢复" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
         [ws confirmRestoreBackupAtPath:path title:title];
     }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"导出备份文件" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
-        [ws runExportBackupAtPath:path anchorView:cell];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"导出到文件" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
+        [ws runExportBackupAtPath:path];
     }]];
     if ([bk[@"canDelete"] boolValue]) {
         [sheet addAction:[UIAlertAction actionWithTitle:@"删除此备份" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _) {
@@ -1301,7 +1314,7 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
 
 - (void)confirmRestoreBackupAtPath:(NSString *)path title:(NSString *)title {
     UIAlertController *a = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"从「%@」完整恢复？", title]
-                                                              message:@"恢复前会自动校验 SHA-256，并先保存当前状态为 pre_restore_* 安全点（选错也能随时还原）。\n\n恢复完成后需【手动关机再开机】生效。"
+                                                              message:@"整包恢复可能同时改变两张卡。校验通过只代表文件完整，不代表适用于当前系统或线路。请先导出可用副本。"
                                                        preferredStyle:UIAlertControllerStyleAlert];
     __weak typeof(self) ws = self;
     [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
@@ -1344,7 +1357,7 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
     });
 }
 
-- (void)runExportBackupAtPath:(NSString *)path anchorView:(UIView *)anchor {
+- (void)runExportBackupAtPath:(NSString *)path {
     [self setBusyState:YES title:@"打包导出…" cancellable:NO];
     __weak typeof(self) ws = self;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
@@ -1359,10 +1372,12 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
             if (!s) return;
             [s setBusyState:NO title:nil cancellable:NO];
             if (outURL) {
-                UIActivityViewController *av = [[UIActivityViewController alloc] initWithActivityItems:@[outURL] applicationActivities:nil];
-                av.popoverPresentationController.sourceView = anchor ?: s.view;
-                av.popoverPresentationController.sourceRect = anchor ? anchor.bounds : s.view.bounds;
-                [s presentViewController:av animated:YES completion:nil];
+                UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc]
+                    initForExportingURLs:@[outURL] asCopy:YES];
+                s->_exportTempURL = outURL;
+                s->_exportPicker = picker;
+                picker.delegate = s;
+                [s presentViewController:picker animated:YES completion:nil];
             } else {
                 [s showSimpleAlert:@"导出未完成" msg:(err.localizedDescription ?: @"未知错误")];
             }
@@ -1372,113 +1387,24 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
 
 - (void)onOfficialFallbackTapped:(UIView *)anchor {
     if (_busy) return;
-    NSDictionary *compat = [_eng deviceCompatibilityInfo];
-    if (![compat[@"canUseOfficialFallback"] boolValue]) {
-        [self showSimpleAlert:@"当前机型不支持官方兜底"
-                          msg:[NSString stringWithFormat:@"%@\n\n兜底底稿为 X80 / iPhone 17 / 74.0.2 参数，不适用于非 X80 机型。如需还原请直接点主页「恢复配置」或从下方备份列表还原最早快照。", compat[@"reason"] ?: @"非 X80 机型"]];
-        return;
+    NSDictionary *baseline = nil;
+    for (NSDictionary *item in _autoBackups) {
+        if ([item[@"kind"] isEqual:@"baseline"]) { baseline = item; break; }
     }
-    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"官方纯净底稿（兜底）"
-                                                                  message:@"旧版基线被 1.3.4～1.3.9 或其他工具污染时使用。不依赖历史备份，写回官方 74.0.2 原生参数。"
-                                                           preferredStyle:UIAlertControllerStyleActionSheet];
-    __weak typeof(self) ws = self;
-    for (NSString *sl in @[@"1", @"2"]) {
-        NSString *ct = [_eng normalizeCarrierType:nil forSlot:sl];
-        if (![@[@"cbn", @"cmcc", @"unicom", @"telecom"] containsObject:ct]) continue;
-        NSString *cTitle = [_eng carrierTitleForType:ct];
-        NSString *itemTitle = [NSString stringWithFormat:@"卡 %@ · %@", sl, cTitle];
-        [sheet addAction:[UIAlertAction actionWithTitle:itemTitle style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
-            [ws chooseFallbackModeForCarrierType:ct slot:sl title:itemTitle anchorView:anchor];
+    NSString *detail = !baseline ? @"尚无原始基线。"
+        : ([baseline[@"isDirtyBaseline"] boolValue] ? @"原始基线可能已被修改，导出仅供核对。" : @"可先导出原始基线，保存到助手目录之外。");
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"已暂停兜底还原"
+        message:[@"批量还原或重置可能覆盖其他版本或另一张卡的配置。这里只提供备份导出。\n\n" stringByAppendingString:detail]
+        preferredStyle:UIAlertControllerStyleAlert];
+    NSString *path = baseline[@"path"];
+    if (path.length) {
+        __weak typeof(self) ws = self;
+        [alert addAction:[UIAlertAction actionWithTitle:@"导出原始基线" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
+            [ws runExportBackupAtPath:path];
         }]];
     }
-    NSArray *manualItems = @[
-        @[@"中国移动（全部匹配）", @"cmcc"],
-        @[@"中国联通（全部匹配）", @"unicom"],
-        @[@"中国电信（全部匹配）", @"telecom"],
-        @[@"中国广电（全部匹配）", @"cbn"]
-    ];
-    for (NSArray *pair in manualItems) {
-        NSString *label = pair[0], *ct = pair[1];
-        [sheet addAction:[UIAlertAction actionWithTitle:label style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
-            [ws chooseFallbackModeForCarrierType:ct slot:nil title:label anchorView:anchor];
-        }]];
-    }
-    [sheet addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
-    sheet.popoverPresentationController.sourceView = anchor ?: self.view;
-    sheet.popoverPresentationController.sourceRect = anchor ? anchor.bounds : self.view.bounds;
-    [self presentViewController:sheet animated:YES completion:nil];
-}
-
-- (void)chooseFallbackModeForCarrierType:(NSString *)cType slot:(nullable NSString *)slot title:(NSString *)title anchorView:(UIView *)anchor {
-    UIAlertController *mode = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"选择重置方式 · %@", title]
-                                                                 message:@"建议先用「常规还原」；仅在重启后仍无效时再用「强力重置」。"
-                                                          preferredStyle:UIAlertControllerStyleActionSheet];
-    __weak typeof(self) ws = self;
-    [mode addAction:[UIAlertAction actionWithTitle:@"常规还原（推荐，保留卡贴软链）" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
-        [ws confirmOfficialFallbackForCarrierType:cType slot:slot title:title deepReset:NO];
-    }]];
-    [mode addAction:[UIAlertAction actionWithTitle:@"强力重置（清除自建目录与死软链）" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _) {
-        [ws confirmOfficialFallbackForCarrierType:cType slot:slot title:title deepReset:YES];
-    }]];
-    [mode addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
-    mode.popoverPresentationController.sourceView = anchor ?: self.view;
-    mode.popoverPresentationController.sourceRect = anchor ? anchor.bounds : self.view.bounds;
-    [self presentViewController:mode animated:YES completion:nil];
-}
-
-- (void)confirmOfficialFallbackForCarrierType:(NSString *)cType slot:(nullable NSString *)slot title:(NSString *)title deepReset:(BOOL)deep {
-    NSString *head = deep ? [NSString stringWithFormat:@"强力重置「%@」？", title] : [NSString stringWithFormat:@"常规还原「%@」？", title];
-    NSString *msg = deep
-        ? @"执行前会自动保存安全点。将先写回官方 74.0.2 参数、解锁目录，再清除本工具自建的 PRI 目录与失效/自建 prefs 软链。\n\n美版有锁卡贴机慎用（若卡贴失效需进卡贴菜单重刷）。完成后需【手动关机再开机】。"
-        : @"执行前会自动保存安全点（可随时反悔）。还原后将写回官方 74.0.2 参数、归位被误指到自建目录的软链并解锁目录（保留卡贴原有其它软链）。\n\n完成后需【手动关机再开机】生效。";
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:head message:msg preferredStyle:UIAlertControllerStyleAlert];
-    __weak typeof(self) ws = self;
-    [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
-    [a addAction:[UIAlertAction actionWithTitle:(deep ? @"确认强力重置" : @"确认还原") style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _) {
-        [ws runOfficialFallbackForCarrierType:cType slot:slot title:title deepReset:deep];
-    }]];
-    [self presentViewController:a animated:YES completion:nil];
-}
-
-- (void)runOfficialFallbackForCarrierType:(NSString *)cType slot:(nullable NSString *)slot title:(NSString *)title deepReset:(BOOL)deep {
-    self.cancelRequested = NO;
-    [self setBusyState:YES title:(deep ? @"强力重置中…" : @"官方兜底恢复中…") cancellable:YES];
-    __weak typeof(self) ws = self;
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        BackupManagerViewController *sBg = ws;
-        if (!sBg) return;
-        StandaloneEngine *engRef = sBg->_eng;
-        BOOL okA = [sBg ensureAccessWithUI:engRef];
-        BOOL cancelled = sBg.cancelRequested;
-        BOOL ok = NO;
-        NSError *err = nil;
-        if (!okA) {
-            err = [NSError errorWithDomain:@"SAGA" code:1001 userInfo:@{NSLocalizedDescriptionKey: cancelled ? @"已取消操作，未做任何改动。" : @"暂时未获取系统目录写入权限，未做任何改动。"}];
-        } else {
-            @try {
-                ok = deep
-                    ? [engRef deepResetCarrierForType:cType slot:slot error:&err]
-                    : [engRef restoreOfficialCleanFallbackForCarrierType:cType slot:slot error:&err];
-            } @catch (NSException *ex) {
-                err = [NSError errorWithDomain:@"SAGA" code:1099 userInfo:@{NSLocalizedDescriptionKey: ex.reason ?: @"兜底恢复异常"}];
-            }
-        }
-        dispatch_async(dispatch_get_main_queue(), ^{
-            BackupManagerViewController *s = ws;
-            if (!s) return;
-            [s setBusyState:NO title:nil cancellable:NO];
-            [s reloadBackups];
-            if (ok) {
-                NSString *okTitle = deep ? @"强力重置完成 ✅" : @"官方兜底恢复完成 ✅";
-                NSString *okMsg = deep
-                    ? [NSString stringWithFormat:@"已完成「%@」强力重置并保存安全点。\n\n请【手动关机再开机】，让系统重建配置后再决定是否重开 5G/5GA。", title]
-                    : [NSString stringWithFormat:@"已将「%@」还原为官方 74.0.2 原生参数并解锁目录（已保存安全点）。\n\n请【手动关机再开机】生效；如需重开 5G/5GA，重启后再点「开启 5G/5GA」。", title];
-                [s showSimpleAlert:okTitle msg:okMsg];
-            } else {
-                [s showSimpleAlert:(cancelled ? @"已取消" : (deep ? @"强力重置未完成" : @"官方兜底恢复未完成")) msg:(err.localizedDescription ?: @"未知错误")];
-            }
-        });
-    });
+    [alert addAction:[UIAlertAction actionWithTitle:@"关闭" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)onCleanupAutoBackupsTapped {
@@ -1520,7 +1446,7 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
 
 - (void)confirmDeleteBackupAtPath:(NSString *)path title:(NSString *)title {
     UIAlertController *a = [UIAlertController alertControllerWithTitle:@"删除此备份？"
-                                                              message:[NSString stringWithFormat:@"删除「%@」后不可撤销（不影响手机当前已生效的配置）。", title]
+                                                              message:[NSString stringWithFormat:@"删除「%@」后不可撤销。请先确认已有独立副本。", title]
                                                        preferredStyle:UIAlertControllerStyleAlert];
     __weak typeof(self) ws = self;
     [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];

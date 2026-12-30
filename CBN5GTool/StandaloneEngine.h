@@ -42,12 +42,11 @@ typedef void (^CBNProgressBlock)(NSInteger step, NSInteger total, NSString * _No
 
 // 核心操作（建议在非主线程执行）
 - (NSDictionary *)statusWithSlot:(NSString *)slot;   // slot = @"1" 或 @"2"，纯只读（绝不提权）
-- (NSDictionary *)statusWithSystemGrantForSlot:(NSString *)slot; // 用户主动点击时才提权授权后读取，带异常保护
 - (BOOL)installForSlot:(NSString *)slot error:(NSError *_Nullable *_Nullable)error;
 - (BOOL)restoreOriginalWithError:(NSError *_Nullable *_Nullable)error;
 /// 机型与基带兼容性只读检测（不触发提权）：compatible, machine, boardHint, priVersion, priName, reason
 - (NSDictionary *)deviceCompatibilityInfo;
-/// 单卡隔离恢复：仅还原该卡槽的 4 条软链、本运营商 Overlay 与本运营商 PRI 素材，绝不动另一张卡配置
+/// 按卡恢复；同网线路可能共用配置。
 - (BOOL)restoreForSlot:(NSString *)slot carrierType:(nullable NSString *)type error:(NSError *_Nullable *_Nullable)error;
 - (BOOL)restoreForSlot:(NSString *)slot carrierType:(nullable NSString *)type includeSharedOverlay:(BOOL)includeShared error:(NSError *_Nullable *_Nullable)error;
 - (NSString *)carrierTypeForSlotAuto:(NSString *)slot;
@@ -63,8 +62,9 @@ typedef void (^CBNProgressBlock)(NSInteger step, NSInteger total, NSString * _No
 /// 运营商上下文：type, title, mccmnc, mccmncList, bundleName, bundlePath, bundleFound, simMCCMNC
 - (NSDictionary *)carrierInfoForSlot:(NSString *)slot forcedType:(nullable NSString *)type;
 
+/// 只核对当前引用，ok 仅表示样本字段匹配，不代表授权、注册或聚合。
 - (NSDictionary *)statusWithSlot:(NSString *)slot carrierType:(nullable NSString *)type;
-- (NSDictionary *)statusWithSystemGrantForSlot:(NSString *)slot carrierType:(nullable NSString *)type;
+- (nullable NSString *)profileWarningForSlot:(NSString *)slot carrierType:(NSString *)type restoring:(BOOL)restoring;
 - (BOOL)installForSlot:(NSString *)slot carrierType:(nullable NSString *)type error:(NSError **)error;
 - (NSString *)priBundleDirNameForCarrierType:(NSString *)type;
 - (NSString *)priRelPathForCarrierType:(NSString *)type;

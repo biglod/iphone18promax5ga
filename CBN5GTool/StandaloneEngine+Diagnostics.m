@@ -116,8 +116,7 @@ static NSString * const kSAUsbDoneNotif = @"CBN5GSAUsbTaskDone";
                 res[@"ok"] = @YES;
                 res[@"report_text"] = dr[@"report_text"] ?: @"";
             } else if ([op isEqualToString:@"status"]) {
-                BOOL doGrant = task[@"grant"] ? [task[@"grant"] boolValue] : NO;
-                NSDictionary *st = doGrant ? [s statusWithSystemGrantForSlot:slot carrierType:ct] : [s statusWithSlot:slot carrierType:ct];
+                NSDictionary *st = [s statusWithSlot:slot carrierType:ct];
                 res[@"ok"] = st[@"ok"] ?: @NO;
                 res[@"report_text"] = st[@"report_text"] ?: st[@"summary"] ?: @"";
             } else if ([op isEqualToString:@"install"]) {
@@ -131,7 +130,7 @@ static NSString * const kSAUsbDoneNotif = @"CBN5GSAUsbTaskDone";
                 BOOL ok = [s restoreForSlot:slot carrierType:ct error:&e];
                 res[@"ok"] = @(ok);
                 if (e) res[@"error"] = e.localizedDescription ?: @"未知错误";
-                res[@"report_text"] = ok ? @"USB 远程单卡隔离恢复成功（另一张卡未改动），请手动关机再开机。" : (e.localizedDescription ?: @"USB 远程恢复未完成");
+                res[@"report_text"] = ok ? @"恢复操作完成。请分别核对两条线路。" : (e.localizedDescription ?: @"USB 远程恢复未完成");
             } else {
                 res[@"ok"] = @NO;
                 res[@"error"] = [NSString stringWithFormat:@"不支持的 op：%@", op];

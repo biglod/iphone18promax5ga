@@ -2,6 +2,15 @@
 
 所有重要变更均记录于此。版本号遵循 `<CFBundleShortVersionString> (build <CFBundleVersion>)`。
 
+## [1.5.1] (build 23) - 2026-12-31
+
+修复 `iPhone 18 Pro Max` 机型识别误伤，并开放全部机型自选「正常模式 / 兼容模式」（系统仅按硬件与基带特征给出推荐与风险提示）。
+
+- **补齐 `iPhone19,7` 识别名并区分美版/非美版**：`SA_FriendlyDeviceName` 明确区分 `iPhone19,3`（`iPhone 18 Pro Max（美版）` · 高通 X80）与 `iPhone19,7`（`iPhone 18 Pro Max（非美版）` · 苹果 C2 基带），不再显示笼统的「未识别机型」。
+- **解除 `iPhone19,3` 因非常规 PRI/板号导致的硬拦截**：副卡/外卡/卡贴包触发 `priExplicitUnknownNonX80` 时，不再连坐锁死整机；改为标注异常槽位/板号/PRI 并推荐兼容模式，仍允许用户自选正常模式。
+- **全部机型自选「正常模式 / 兼容模式」**：新增 `installForSlot:carrierType:modeOverride:error:`（`full` / `compat` / `auto`）；点「开启 5G/5GA」弹窗内推荐项置顶标 `（推荐）`；已知 C1/C1X/C2（含 `iPhone19,7`）、≤iPhone 13 与未核验机型标红高危提示，强行选「正常模式」写入 X80 PRI 需二次确认。
+- **状态识别与文案同步**：记录每卡 `last_mode_<slot>`，确保用户在非 `legacy_overlay_only` 机型选用兼容模式后状态正确显示「兼容模式已开启」；同步主页机型胶囊、一屏摘要与问题指南文案。
+
 ## [1.5.0] (build 22) - 2026-12-31
 
 整合 PR #8、PR #5 与 **`taotao5/CarrierSA`** 核心优点的里程碑版本（含未单独发版的 `1.4.8` 全部改动）：新增**港澳漫游 5G SA**（动态挂载系统 `NonPublicNetwork.bundle`）、**手动目录防回写锁开关**、**`SA on Wi-Fi` 试验开关**与 **5G 图标切换**，并在「港澳运营商」选择菜单内置优雅署名致谢。

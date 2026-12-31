@@ -654,7 +654,8 @@ static NSString *SA_FriendlyDeviceName(NSString *machine) {
             @"iPhone18,3": @"iPhone 17",
             @"iPhone18,4": @"iPhone Air",
             @"iPhone19,2": @"iPhone 18 Pro",
-            @"iPhone19,3": @"iPhone 18 Pro Max"
+            @"iPhone19,3": @"iPhone 18 Pro Max（美版）",
+            @"iPhone19,7": @"iPhone 18 Pro Max（非美版）"
         };
     });
     return map[machine] ?: machine;
@@ -809,12 +810,12 @@ static void SA_TrimLogFileTail(NSString *path, unsigned long long maxBytes, unsi
 
 + (NSString *)appVersionShort {
     NSString *v = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
-    return v.length ? v : @"1.5.0";
+    return v.length ? v : @"1.5.1";
 }
 
 + (NSString *)appBuildString {
     NSString *b = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleVersion"];
-    return b.length ? b : @"22";
+    return b.length ? b : @"23";
 }
 
 - (void)recordLastOperationSummary:(NSString *)op slot:(nullable NSString *)slot carrierType:(nullable NSString *)cType ok:(BOOL)ok detail:(nullable NSString *)detail {
@@ -840,10 +841,10 @@ static void SA_TrimLogFileTail(NSString *path, unsigned long long maxBytes, unsi
     return [NSString stringWithContentsOfFile:p encoding:NSUTF8StringEncoding error:nil];
 }
 
-// 机型与基带三档校验：
-// 1) x80_full：iPhone 17 系列（18,1/18,2/18,3）与 iPhone 18 Pro Max（19,3），且未见非 X80/非旧高通的未知板号或 PRI（如非美版 C2）-> 写完整 6.2.162 PRI + 官方 Overlay；
-// 2) legacy_overlay_only：iPhone 14/15/16 高通系列（14,7/14,8/15,x/16,x/17,1..17,4），或未收录机型但 PRI/板号呈旧高通特征 -> 保留原生 PRI 与软链不动，仅安全开启 Overlay 5G/VoNR/5GA 开关；
-// 3) blocked：16e（17,5 C1）、iPhone Air（18,4 C1X）、18 Pro（19,2 C2）、iPhone 13 及更早与未核验机型 -> 硬拦截。
+// 机型与基带分级推荐（允许全部机型自选正常/兼容模式，仅做推荐与高危提示）：
+// 1) x80_full（推荐正常模式）：iPhone 17 系列（18,1/18,2/18,3）与美版 iPhone 18 Pro Max（19,3），且未见非常规 PRI/板号；
+// 2) legacy_overlay_only（推荐兼容模式，riskLevel=caution）：iPhone 14/15/16 高通系列、未收录但呈旧高通特征，或 19,3/18,x 检测到非常规 PRI/板号；
+// 3) blocked（高危提示，推荐兼容模式，riskLevel=high_risk）：16e（17,5 C1）、iPhone Air（18,4 C1X）、18 Pro（19,2 C2）、非美版 18 Pro Max（19,7 C2）、iPhone 13 及更早与未核验机型。
 - (NSDictionary *)deviceCompatibilityInfo {
     return [self deviceCompatibilityWithGrant:NO];
 }
@@ -857,7 +858,7 @@ static void SA_TrimLogFileTail(NSString *path, unsigned long long maxBytes, unsi
         @"iPhone16,1", @"iPhone16,2",
         @"iPhone17,1", @"iPhone17,2", @"iPhone17,3", @"iPhone17,4"
     ]];
-    NSSet *blockedExplicit = [NSSet setWithArray:@[@"iPhone17,5", @"iPhone18,4", @"iPhone19,2"]];
+    NSSet *blockedExplicit = [NSSet setWithArray:@[@"iPhone17,5", @"iPhone18,4", @"iPhone19,2", @"iPhone19,7"]];
     NSSet *knownX80Boards = [NSSet setWithArray:@[@"V53", @"V54", @"V57", @"V64"]];
 
     BOOL machineKnownX80 = [knownX80 containsObject:machine];
@@ -886,6 +887,7 @@ static void SA_TrimLogFileTail(NSString *path, unsigned long long maxBytes, unsi
     BOOL priConfirmedX80 = NO;
     BOOL priLooksLegacyQcom = NO;
     BOOL priExplicitUnknownNonX80 = NO;
+    NSString *unknownSlotHint = @"";
     NSString *unknownBoardHint = @"";
     NSString *unknownPriName = @"";
     NSString *legacyHint = nil;
@@ -918,17 +920,19 @@ static void SA_TrimLogFileTail(NSString *path, unsigned long long maxBytes, unsi
                 priConfirmedX80 = YES;
             }
 
-            // 逐个检查全部 4 个软链，避免副卡为非 X80/非旧高通（如 C2）时被主卡遮蔽
+            // 逐个检查全部 4 个软链，记录异常槽位/板号/PRI（避免副卡异常被主卡遮蔽）
             if (!priExplicitUnknownNonX80) {
                 if (pn.length > 0
                     && [pn rangeOfString:@"overrides_V53_V54_V57"].location == NSNotFound
                     && [pn rangeOfString:@"overrides_D"].location == NSNotFound
                     && [pn rangeOfString:@"NonPublicNetwork.bundle/"].location == NSNotFound) {
                     priExplicitUnknownNonX80 = YES;
+                    unknownSlotHint = sl;
                     unknownBoardHint = bd ?: @"";
                     unknownPriName = pn;
                 } else if (bd.length > 0 && ![knownX80Boards containsObject:bd] && ![bd hasPrefix:@"D"]) {
                     priExplicitUnknownNonX80 = YES;
+                    unknownSlotHint = sl;
                     unknownBoardHint = bd;
                     unknownPriName = pn ?: @"";
                 }
@@ -937,43 +941,71 @@ static void SA_TrimLogFileTail(NSString *path, unsigned long long maxBytes, unsi
     }
 
     NSString *mode = @"blocked";
+    NSString *recommendedMode = @"compat";
+    NSString *riskLevel = @"high_risk";
     BOOL compatible = NO;
     BOOL canFallback = NO;
+    BOOL canForceFull = NO;
     NSString *reason = @"";
     if (machineExplicitlyBad) {
-        NSString *extra = [machine isEqualToString:@"iPhone19,2"] ? @"（iPhone 18 Pro 暂按 C2 基带拦截）"
+        NSString *extra = [machine isEqualToString:@"iPhone19,7"] ? @"（非美版 iPhone 18 Pro Max 为 C2 基带）"
+                        : ([machine isEqualToString:@"iPhone19,2"] ? @"（iPhone 18 Pro 暂按 C2 基带识别）"
                         : ([machine isEqualToString:@"iPhone18,4"] ? @"（iPhone Air 为 C1X 基带）"
-                        : ([machine isEqualToString:@"iPhone17,5"] ? @"（iPhone 16e 为 C1 基带）" : @""));
-        reason = [NSString stringWithFormat:@"当前机型 %@%@ 不在支持范围内；为避免基带不匹配造成无服务，已拦截写入。", machine.length ? machine : @"未知", extra];
+                        : ([machine isEqualToString:@"iPhone17,5"] ? @"（iPhone 16e 为 C1 基带）" : @"")));
+        reason = [NSString stringWithFormat:@"当前机型 %@%@ 非已核验高通 X80 设备，推荐「兼容模式」（不写 PRI、不动软链）；若强行选「正常模式」写入高通 PRI 可能导致无服务。", machine.length ? machine : @"未知", extra];
     } else if (machineKnownLegacy || (!machineKnownX80 && priLooksLegacyQcom)) {
         // 已知 X80 硬件（如美版 iPhone19,3 搭载 72.0.1 旧运营商包）绝不被 PRI 版本前缀或旧代特征误降级为老高通兼容模式
         mode = @"legacy_overlay_only";
+        recommendedMode = @"compat";
+        riskLevel = @"caution";
         compatible = YES;
         canFallback = NO;
-        reason = [NSString stringWithFormat:@"老高通兼容模式（%@%@）：将保留本机原生 PRI 与软链不动，仅开启独立 5G / VoNR / 5GA 开关。",
+        canForceFull = (machineKnownLegacy && !priExplicitUnknownNonX80);
+        reason = [NSString stringWithFormat:@"老高通机型（%@%@）：推荐「兼容模式」（保留原生 PRI 与软链，仅开启 5G / SA / VoNR / NRCA 开关），也可自选「正常模式（实验，同 v1.4.5）」。",
                   machine.length ? machine : @"未知",
                   legacyHint.length ? [NSString stringWithFormat:@" · %@", legacyHint] : @""];
     } else if (priExplicitUnknownNonX80) {
-        reason = [NSString stringWithFormat:@"当前设备 %@ 检测到非 X80 板号/PRI（%@ / %@），可能是非美版 C2 或其他基带变体，已安全拦截。",
-                  machine.length ? machine : @"未知",
-                  unknownBoardHint.length ? unknownBoardHint : @"-",
-                  unknownPriName.length ? unknownPriName.lastPathComponent : @"-"];
+        NSString *slTxt = unknownSlotHint.length ? [NSString stringWithFormat:@"卡 %@ ", unknownSlotHint] : @"";
+        if (machineKnownX80) {
+            mode = @"legacy_overlay_only";
+            recommendedMode = @"compat";
+            riskLevel = @"caution";
+            compatible = YES;
+            canFallback = NO;
+            canForceFull = YES;
+            reason = [NSString stringWithFormat:@"美版 X80 机型 %@ 在%@检测到非常规板号/PRI（%@ / %@，常见于海外 eSIM 或卡贴包）。稳妥起见推荐「兼容模式」；如确认是美版 X80 也可自选「正常模式」。",
+                      machine.length ? machine : @"未知",
+                      slTxt,
+                      unknownBoardHint.length ? unknownBoardHint : @"-",
+                      unknownPriName.length ? unknownPriName.lastPathComponent : @"-"];
+        } else {
+            reason = [NSString stringWithFormat:@"当前设备 %@ 在%@检测到非 X80 板号/PRI（%@ / %@），可能是 C2 或其他基带变体。推荐「兼容模式」；强行选「正常模式」风险较高。",
+                      machine.length ? machine : @"未知",
+                      slTxt,
+                      unknownBoardHint.length ? unknownBoardHint : @"-",
+                      unknownPriName.length ? unknownPriName.lastPathComponent : @"-"];
+        }
     } else if (machineKnownX80 || priConfirmedX80) {
         mode = @"x80_full";
+        recommendedMode = @"full";
+        riskLevel = @"none";
         compatible = YES;
         canFallback = YES;
+        canForceFull = YES;
         reason = machineKnownX80
-            ? [NSString stringWithFormat:@"X80 完整模式（%@）", machine]
-            : [NSString stringWithFormat:@"X80 完整模式（%@ · 已核验 6.2.x PRI）", machine];
+            ? [NSString stringWithFormat:@"美版 / X80 完整支持（%@）：推荐「正常模式」，也可自选「兼容模式」。", machine]
+            : [NSString stringWithFormat:@"已核验 6.2.x PRI（%@）：推荐「正常模式」，也可自选「兼容模式」。", machine];
     } else {
-        reason = [NSString stringWithFormat:@"未识别的机型 %@（暂未核验是否使用 X80 / 高通基带），为防误刷已安全拦截。请点「日志 → 运行体检」分享反馈。", machine.length ? machine : @"未知"];
+        reason = [NSString stringWithFormat:@"未识别的机型 %@（暂未核验是否为 X80 / 高通基带），推荐「兼容模式」（不写 PRI）；也可自选「正常模式」（高危）。请点「日志 → 运行体检」反馈帮助补充机型表。", machine.length ? machine : @"未知"];
     }
 
     return @{
         @"mode": mode,
+        @"recommendedMode": recommendedMode,
+        @"riskLevel": riskLevel,
         @"compatible": @(compatible),
         @"canUseOfficialFallback": @(canFallback),
-        @"canForceFullMode": @(machineKnownLegacy && !machineExplicitlyBad && !priExplicitUnknownNonX80),
+        @"canForceFullMode": @(canForceFull),
         @"machine": machine,
         @"friendlyName": SA_FriendlyDeviceName(machine),
         @"boardHint": boardHint,
@@ -1769,7 +1801,9 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
         BOOL roamReady = NO;
         BOOL wifiSAOn = NO;
         NSString *nrIndicator = @"";
-        BOOL isLegacyMode = [[self deviceCompatibilityInfo][@"mode"] isEqualToString:@"legacy_overlay_only"];
+        NSString *compatModeNow = [self deviceCompatibilityInfo][@"mode"] ?: @"";
+        BOOL isLegacyMode = [compatModeNow isEqualToString:@"legacy_overlay_only"];
+        BOOL userPickedCompat = [[NSUserDefaults.standardUserDefaults stringForKey:[NSString stringWithFormat:@"last_mode_%@", s]] isEqualToString:@"compat"];
         NSString *priVer = @"";
         NSString *priName = @"";
         NSString *matchedFile = @"";
@@ -1808,7 +1842,7 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
             }
             BOOL priVerOK = (pv.length > 0 && [pv isEqualToString:expectedPriVer]);
             BOOL roamMatch = ([pn containsString:@"NonPublicNetwork.bundle/"] && [pn hasSuffix:@".der.pri"] && pv.length > 0 && sw && def && vonrSw && vonrSup);
-            BOOL legacySwitchesReady = (isLegacyMode && sw && def && nrca && vonrSw && vonrSup);
+            BOOL legacySwitchesReady = ((isLegacyMode || [compatModeNow isEqualToString:@"blocked"] || userPickedCompat) && sw && def && nrca && vonrSw && vonrSup);
             if ((priMatch && priVerOK) || roamMatch || legacySwitchesReady) {
                 foundReady = YES;
                 priVerMissing = NO;
@@ -2679,46 +2713,66 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
         chflags(kCBRoot.fileSystemRepresentation, (unsigned int)[rootRec[@"flags"] unsignedIntValue]);
     }
     [snapDir writeToFile:[root stringByAppendingPathComponent:@"last_install_snapshot.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    [NSUserDefaults.standardUserDefaults setObject:@"compat" forKey:[NSString stringWithFormat:@"last_mode_%@", s]];
 
     [self reportProgress:4 total:4 title:@"✅ 兼容模式完成，请手动关机再开机"];
-    [self log:@"🎉 卡 %@（%@）老高通兼容模式写入完成（更新 %lu 个 Overlay，原生 PRI 与软链未改动）。请【手动关机等屏幕全黑约 10 秒再开机】生效。", s, info[@"title"], (unsigned long)targets.count];
+    [self log:@"🎉 卡 %@（%@）兼容模式写入完成（更新 %lu 个 Overlay，原生 PRI 与软链未改动）。请【手动关机等屏幕全黑约 10 秒再开机】生效。", s, info[@"title"], (unsigned long)targets.count];
     [self recordLastOperationSummary:@"兼容模式开启" slot:s carrierType:cType ok:YES detail:[NSString stringWithFormat:@"更新 %lu 个 Overlay（保留原生 PRI），需手动关机重启", (unsigned long)targets.count]];
     return YES;
 }
 
 - (BOOL)installForSlot:(NSString *)slot carrierType:(NSString *)type error:(NSError **)error {
-    return [self installForSlot:slot carrierType:type forceFullMode:NO error:error];
+    return [self installForSlot:slot carrierType:type modeOverride:@"auto" error:error];
 }
 
 - (BOOL)installForSlot:(NSString *)slot carrierType:(NSString *)type forceFullMode:(BOOL)forceFull error:(NSError **)error {
+    return [self installForSlot:slot carrierType:type modeOverride:(forceFull ? @"full" : @"auto") error:error];
+}
+
+- (BOOL)installForSlot:(NSString *)slot carrierType:(NSString *)type modeOverride:(NSString *)modeOverride error:(NSError **)error {
     NSDictionary *compat = [self deviceCompatibilityWithGrant:YES];
     NSString *mode = compat[@"mode"] ?: @"blocked";
-    if (![compat[@"compatible"] boolValue]) {
-        NSString *msg = compat[@"reason"] ?: @"当前机型与本工具不匹配，已拦截写入。";
-        [self log:@"❌ 机型校验拦截：%@", msg];
-        [self recordLastOperationSummary:@"开启 5G/5GA" slot:[self normalizeSlot:slot] carrierType:type ok:NO detail:msg];
-        if (error) *error = SA_MakeErrorCode(1010, msg);
-        return NO;
-    }
-    if ([mode isEqualToString:@"legacy_overlay_only"]) {
-        if (!forceFull) {
-            return [self installLegacyOverlayOnlyForSlot:slot carrierType:type compat:compat error:error];
-        }
-        if (![compat[@"canForceFullMode"] boolValue]) {
-            NSString *msg = @"当前机型不在老高通全量模式实验白名单内，已保持安全拦截。";
-            [self log:@"❌ 全量模式拦截：%@", msg];
-            [self recordLastOperationSummary:@"开启 5G/5GA" slot:[self normalizeSlot:slot] carrierType:type ok:NO detail:msg];
+    NSString *risk = compat[@"riskLevel"] ?: @"high_risk";
+    NSString *ov = (modeOverride.length > 0) ? modeOverride.lowercaseString : @"auto";
+    BOOL explicitCompat = [ov isEqualToString:@"compat"];
+    BOOL explicitFull = [ov isEqualToString:@"full"];
+
+    NSString *normSlot = [self normalizeSlot:slot];
+    NSString *preType = [[self carrierInfoForSlot:normSlot forcedType:type] objectForKey:@"type"];
+    if (!explicitCompat && !explicitFull) {
+        if (![compat[@"compatible"] boolValue]) {
+            NSString *msg = compat[@"reason"] ?: @"当前机型与本工具不匹配，已拦截写入。";
+            [self log:@"❌ 机型校验拦截：%@", msg];
+            [self recordLastOperationSummary:@"开启 5G/5GA" slot:normSlot carrierType:type ok:NO detail:msg];
             if (error) *error = SA_MakeErrorCode(1010, msg);
             return NO;
         }
-        [self log:@"⚠️ 用户已确认在 %@ 上启用「全量模式（实验，同 v1.4.5）」：将写入官方 Overlay 与 PRI，写入前自动备份；若异常请点「恢复配置」。", compat[@"machine"] ?: @""];
+        if ([mode isEqualToString:@"legacy_overlay_only"]) {
+            explicitCompat = YES;
+        } else {
+            explicitFull = YES;
+        }
     }
-    NSString *preType = [[self carrierInfoForSlot:[self normalizeSlot:slot] forcedType:type] objectForKey:@"type"];
+
     if ([preType isEqualToString:@"hkroam"]) {
-        return [self installRoamingSAForSlot:[self normalizeSlot:slot] error:error];
+        if ([risk isEqualToString:@"high_risk"]) {
+            [self log:@"⚠️ 用户已确认在高危/未核验机型（%@）上尝试港澳漫游 5G SA。", compat[@"machine"] ?: @""];
+        }
+        return [self installRoamingSAForSlot:normSlot error:error];
+    }
+    if (explicitCompat) {
+        if ([risk isEqualToString:@"high_risk"]) {
+            [self log:@"⚠️ 用户已在高危/未核验机型（%@）上选择「兼容模式」：保留原生 PRI 与软链，仅开启 Overlay 开关。", compat[@"machine"] ?: @""];
+        }
+        return [self installLegacyOverlayOnlyForSlot:normSlot carrierType:type compat:compat error:error];
+    }
+    if ([risk isEqualToString:@"high_risk"]) {
+        [self log:@"⚠️ 用户已二次确认在高危/非 X80 机型（%@）上强行开启「正常模式」：将写入官方 Overlay 与 PRI，写入前自动备份；若异常请立即点「恢复配置」。", compat[@"machine"] ?: @""];
+    } else if ([risk isEqualToString:@"caution"]) {
+        [self log:@"⚠️ 用户已自选在 %@ 上开启「正常模式（全量）」：将写入官方 Overlay 与 PRI，写入前自动备份；若异常请点「恢复配置」。", compat[@"machine"] ?: @""];
     }
     if (![preType isEqualToString:@"cbn"] && [@[@"cmcc", @"unicom", @"cuniq", @"singtel", @"telecom"] containsObject:preType]) {
-        return [self installOtherCarrierForSlot:[self normalizeSlot:slot] carrierType:preType error:error];
+        return [self installOtherCarrierForSlot:normSlot carrierType:preType error:error];
     }
     NSLock *opLockRef = _opLock;
     [opLockRef lock];
@@ -3043,6 +3097,7 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
     [j writeToFile:oldCreatedPath atomically:YES];
 
     [snapDir writeToFile:[root stringByAppendingPathComponent:@"last_install_snapshot.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    [NSUserDefaults.standardUserDefaults setObject:@"full" forKey:[NSString stringWithFormat:@"last_mode_%@", s]];
     [self reportProgress:5 total:5 title:@"✅ 写入完成，请手动关机再开机"];
     [self log:@"🎉 %@（卡 %@）配置写入完成！软链指向已保留，请【手动关机再开机】使基带重新加载 6.2.162 PRI。", info[@"title"], s];
     [self recordLastOperationSummary:@"开启 5G/5GA" slot:s carrierType:cType ok:YES detail:@"写入完成，需手动关机等 10 秒再开机"];
@@ -5202,6 +5257,7 @@ static BOOL SA_SafeSymlink(NSString *linkPath, NSString *targetPath, NSString **
             return NO;
         }
 
+        [NSUserDefaults.standardUserDefaults setObject:@"full" forKey:[NSString stringWithFormat:@"last_mode_%@", s]];
         [self reportProgress:5 total:5 title:@"✅ 写入完成，请手动关机再开机"];
         [self log:@"🎉 %@（卡 %@）5G/5GA 配置写入完成！已同步统一全部匹配版本 Overlay，软链保持原生指向。请【手动关机再开机】生效。", info[@"title"], s];
         [self recordLastOperationSummary:@"开启 5G/5GA" slot:s carrierType:cType ok:YES detail:@"写入完成，需手动关机等 10 秒再开机"];
@@ -5235,10 +5291,11 @@ static BOOL SA_SafeSymlink(NSString *linkPath, NSString *targetPath, NSString **
     NSString *mLine = [friendly isEqualToString:machine] ? machine : [NSString stringWithFormat:@"%@ (%@)", friendly, machine];
     NSString *authStr = !grant ? @"未请求" : (granted ? @"成功" : @"未通过");
     [sum appendFormat:@"机型：%@ · iOS %@ · 授权：%@\n", mLine, iosVer, authStr];
-    NSString *compatMode = compat[@"mode"] ?: @"blocked";
-    NSString *compatLine = [compatMode isEqualToString:@"x80_full"] ? @"✅ X80 完整模式"
-                         : ([compatMode isEqualToString:@"legacy_overlay_only"] ? @"⚠️ 老高通兼容模式（保留原生 PRI，仅改 Overlay）"
-                         : [NSString stringWithFormat:@"❌ %@", compat[@"reason"] ?: @"不兼容"]);
+    NSString *riskLv = compat[@"riskLevel"] ?: @"high_risk";
+    NSString *recMode = compat[@"recommendedMode"] ?: @"compat";
+    NSString *compatLine = [riskLv isEqualToString:@"none"] ? @"✅ 推荐正常模式（X80 完整）"
+                         : ([riskLv isEqualToString:@"caution"] ? [NSString stringWithFormat:@"⚠️ 推荐%@模式（%@）", [recMode isEqualToString:@"full"] ? @"正常" : @"兼容", compat[@"reason"] ?: @"请核对"]
+                         : [NSString stringWithFormat:@"⚠️ 高危机型 · 推荐兼容模式（%@）", compat[@"reason"] ?: @"非已核验高通 X80"]);
     [sum appendFormat:@"兼容：%@\n", compatLine];
 
     NSString *lastOp = docs ? [NSString stringWithContentsOfFile:[docs stringByAppendingPathComponent:@"last_op_summary.txt"] encoding:NSUTF8StringEncoding error:nil] : nil;

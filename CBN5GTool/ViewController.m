@@ -979,14 +979,6 @@
 - (void)onInstallTapped:(UIButton *)sender {
     if (_isBusy) return;
     NSDictionary *compat = [eng deviceCompatibilityInfo];
-    if (![compat[@"compatible"] boolValue]) {
-        __weak typeof(self) ws = self;
-        [self showAlert:@"当前机型暂不支持"
-                    msg:[NSString stringWithFormat:@"%@\n\n如你此前已误刷，请进「安全备份与恢复」还原最早快照（不要点官方兜底）。", compat[@"reason"] ?: @"非支持基带机型"]
-            actionTitle:@"查看支持机型"
-          actionHandler:^{ [ws openGuideTopic:@"models"]; }];
-        return;
-    }
     NSString *slot = (sender.tag == 201) ? @"1" : @"2";
     NSString *cType = [eng normalizeCarrierType:[self manualTypeForSlot:slot] forSlot:slot];
     if ([cType isEqualToString:@"unknown"]) {
@@ -1001,35 +993,80 @@
     NSString *prefWarn = CBNPreferenceConflict(cType, otherType, pref1, pref2);
 
     NSString *title = [eng carrierTitleForType:cType];
-    BOOL isLegacy = [compat[@"mode"] isEqualToString:@"legacy_overlay_only"];
-    BOOL isRoam = (!isLegacy && [cType isEqualToString:@"hkroam"]);
+    NSString *recMode = compat[@"recommendedMode"] ?: @"compat";
+    NSString *risk = compat[@"riskLevel"] ?: @"high_risk";
+    BOOL isHighRisk = [risk isEqualToString:@"high_risk"];
+    BOOL isCaution = [risk isEqualToString:@"caution"];
+    BOOL recFull = [recMode isEqualToString:@"full"];
+    BOOL isRoam = [cType isEqualToString:@"hkroam"];
+    NSString *friendly = compat[@"friendlyName"] ?: compat[@"machine"] ?: @"当前设备";
+    NSString *machine = compat[@"machine"] ?: @"未知";
+    NSString *reason = compat[@"reason"] ?: @"";
+    NSString *sameNote = sameCarrier ? @"\n\n两张卡同属该运营商，更改可能同时影响两条线路，请先核对。" : @"";
+
     NSString *alertTitle = isRoam
-        ? [NSString stringWithFormat:@"开启卡 %@ 港澳漫游 5G SA？", slot]
-        : (isLegacy
-            ? [NSString stringWithFormat:@"老高通兼容模式 · 卡 %@（%@）", slot, title]
-            : [NSString stringWithFormat:@"开启卡 %@（%@）5G/5GA？", slot, title]);
-    NSString *legacyReason = compat[@"reason"] ?: [NSString stringWithFormat:@"老高通兼容模式（%@）：将保留本机原生 PRI 与软链不动，仅开启独立 5G / VoNR / 5GA 开关。", compat[@"machine"] ?: @"当前设备"];
-    BOOL canForceFull = (isLegacy && [compat[@"canForceFullMode"] boolValue]);
-    NSString *baseMsg = isRoam
-        ? [NSString stringWithFormat:@"将保留原卡 Overlay（VoLTE / IMS / APN 不变），挂载系统内置 NonPublicNetwork.bundle 高通 PRI 并开启 SA on Wi-Fi。%@\n\n提示：漫游 VoNR 开关仅作 SA on Wi-Fi 前置项，通话仍走原卡 VoLTE。完成后请【手动关机等屏幕全黑约 10 秒再开机】。", sameCarrier ? @"\n\n两张卡同属该运营商，更改可能同时影响两条线路，请先核对。" : @""]
-        : (canForceFull
-            ? [NSString stringWithFormat:@"%@\n\n• 兼容模式（推荐）：保留原生 PRI 与软链，开启 5G / SA / VoNR / NRCA 开关。\n• 全量模式（实验，同 v1.4.5）：写入官方 Overlay 与 PRI，部分 14/15/16 实测速率更高，个别机型可能掉信号。%@\n\n写入前自动备份；完成后请【手动关机等屏幕全黑约 10 秒再开机】。若全量模式异常请点「恢复配置」还原快照。", legacyReason, sameCarrier ? @"\n\n两张卡同属该运营商，更改可能同时影响两条线路，请先核对。" : @""]
-            : (isLegacy
-                ? [NSString stringWithFormat:@"%@\n\n写入前自动备份；%@完成后请【手动关机等屏幕全黑约 10 秒再开机】生效。如无信号请点「恢复配置」。", legacyReason, sameCarrier ? @"两张卡同属该运营商，更改可能同时影响两条线路。" : @""]
-                : (sameCarrier
-                    ? @"两张卡同属该运营商，更改可能同时影响两条线路，请先核对。写入前自动备份原配置；完成后请【手动关机等屏幕全黑约 10 秒再开机】生效。"
-                    : @"写入前自动备份原配置，不改动另一张卡。完成后请【手动关机等屏幕全黑约 10 秒再开机】生效。")));
+        ? (isHighRisk
+            ? [NSString stringWithFormat:@"⚠️ 高危机型 · 卡 %@ 港澳漫游 5G SA", slot]
+            : [NSString stringWithFormat:@"开启卡 %@ 港澳漫游 5G SA？", slot])
+        : (isHighRisk
+            ? [NSString stringWithFormat:@"⚠️ 高危机型 · 卡 %@（%@）", slot, title]
+            : [NSString stringWithFormat:@"开启卡 %@（%@）5G/5GA", slot, title]);
+
+    NSString *baseMsg = nil;
+    if (isRoam) {
+        baseMsg = [NSString stringWithFormat:@"%@将保留原卡 Overlay（VoLTE / IMS / APN 不变），挂载系统内置 NonPublicNetwork.bundle 高通 PRI 并开启 SA on Wi-Fi。%@\n\n提示：漫游 VoNR 开关仅作 SA on Wi-Fi 前置项，通话仍走原卡 VoLTE。完成后请【手动关机等屏幕全黑约 10 秒再开机】。",
+                   isHighRisk ? [NSString stringWithFormat:@"%@\n\n", reason] : @"",
+                   sameNote];
+    } else if (isHighRisk) {
+        baseMsg = [NSString stringWithFormat:@"%@\n\n• 兼容模式（推荐）：保留本机原生 PRI 与软链不动，仅开启 5G / SA / VoNR / NRCA 开关。\n• 正常模式（高危）：强行写入高通 X80 官方 Overlay 与 PRI；对 C1/C1X/C2 等非高通基带极可能导致无服务！%@\n\n写入前自动备份；完成后请【手动关机等屏幕全黑约 10 秒再开机】。若异常请立即点「恢复配置」。",
+                   reason, sameNote];
+    } else if (isCaution) {
+        baseMsg = [NSString stringWithFormat:@"%@\n\n• 兼容模式（推荐）：保留原生 PRI 与软链，仅开启 5G / SA / VoNR / NRCA 开关。\n• 正常模式（自选）：写入官方 Overlay 与 PRI（同 v1.4.5），部分机型速率更高，少数情况可能掉信号。%@\n\n写入前自动备份；完成后请【手动关机等屏幕全黑约 10 秒再开机】。若异常请点「恢复配置」还原快照。",
+                   reason, sameNote];
+    } else {
+        baseMsg = [NSString stringWithFormat:@"%@\n\n• 正常模式（推荐）：写入官方 Overlay 与匹配 PRI。\n• 兼容模式（不动 PRI）：保留原生 PRI 与软链，仅开启 5G / SA / VoNR / NRCA 开关。%@\n\n写入前自动备份；完成后请【手动关机等屏幕全黑约 10 秒再开机】生效。",
+                   reason, sameNote];
+    }
     NSString *alertMsg = prefWarn.length ? [NSString stringWithFormat:@"⚠️ %@\n\n%@", prefWarn, baseMsg] : baseMsg;
     UIAlertController *a = [UIAlertController alertControllerWithTitle:alertTitle
         message:alertMsg
         preferredStyle:UIAlertControllerStyleAlert];
     __weak typeof(self) ws = self;
-    [a addAction:[UIAlertAction actionWithTitle:(isLegacy ? @"兼容模式开启（推荐）" : @"立即开启") style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
-        if (ws) [ws runSlotOperation:slot isRestore:NO type:cType includeShared:NO forceFull:NO];
-    }]];
-    if (canForceFull) {
-        [a addAction:[UIAlertAction actionWithTitle:@"全量模式开启（实验，同 v1.4.5）" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _) {
-            if (ws) [ws runSlotOperation:slot isRestore:NO type:cType includeShared:NO forceFull:YES];
+    if (isRoam) {
+        [a addAction:[UIAlertAction actionWithTitle:(isHighRisk ? @"仍要尝试开启（高危）" : @"立即开启")
+                                              style:(isHighRisk ? UIAlertActionStyleDestructive : UIAlertActionStyleDefault)
+                                            handler:^(UIAlertAction * _) {
+            if (ws) [ws runSlotOperation:slot isRestore:NO type:cType includeShared:NO modeOverride:@"auto"];
+        }]];
+    } else if (recFull) {
+        [a addAction:[UIAlertAction actionWithTitle:@"正常模式开启（推荐）" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
+            if (ws) [ws runSlotOperation:slot isRestore:NO type:cType includeShared:NO modeOverride:@"full"];
+        }]];
+        [a addAction:[UIAlertAction actionWithTitle:@"兼容模式开启（不动 PRI）" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
+            if (ws) [ws runSlotOperation:slot isRestore:NO type:cType includeShared:NO modeOverride:@"compat"];
+        }]];
+    } else if (isHighRisk) {
+        [a addAction:[UIAlertAction actionWithTitle:@"兼容模式开启（推荐，不动 PRI）" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
+            if (ws) [ws runSlotOperation:slot isRestore:NO type:cType includeShared:NO modeOverride:@"compat"];
+        }]];
+        [a addAction:[UIAlertAction actionWithTitle:@"正常模式开启（高危）" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _) {
+            ViewController *s = ws;
+            if (!s) return;
+            UIAlertController *cf = [UIAlertController alertControllerWithTitle:@"确认强行写入正常模式？"
+                message:[NSString stringWithFormat:@"当前设备为「%@」（%@），强行写入高通 X80 PRI 与官方 Overlay 极可能导致无服务或掉基带。\n\n写入前会自动备份；若异常请立即点「恢复配置」并手动关机等 10 秒再开机。", friendly, machine]
+                preferredStyle:UIAlertControllerStyleAlert];
+            [cf addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+            [cf addAction:[UIAlertAction actionWithTitle:@"确认强行写入" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _2) {
+                if (ws) [ws runSlotOperation:slot isRestore:NO type:cType includeShared:NO modeOverride:@"full"];
+            }]];
+            [s presentViewController:cf animated:YES completion:nil];
+        }]];
+    } else {
+        [a addAction:[UIAlertAction actionWithTitle:@"兼容模式开启（推荐）" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
+            if (ws) [ws runSlotOperation:slot isRestore:NO type:cType includeShared:NO modeOverride:@"compat"];
+        }]];
+        [a addAction:[UIAlertAction actionWithTitle:@"正常模式开启（自选）" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _) {
+            if (ws) [ws runSlotOperation:slot isRestore:NO type:cType includeShared:NO modeOverride:@"full"];
         }]];
     }
     [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
@@ -1050,10 +1087,10 @@
             message:[NSString stringWithFormat:@"两张卡均使用「%@」，恢复可能影响另一条线路，请选择范围（恢复前自动保存安全点）。", title ?: @""]
             preferredStyle:UIAlertControllerStyleActionSheet];
         [sheet addAction:[UIAlertAction actionWithTitle:@"连同双卡共享配置一起恢复（推荐）" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _) {
-            if (ws) [ws runSlotOperation:slot isRestore:YES type:cType includeShared:YES forceFull:NO];
+            if (ws) [ws runSlotOperation:slot isRestore:YES type:cType includeShared:YES modeOverride:@"auto"];
         }]];
         [sheet addAction:[UIAlertAction actionWithTitle:@"仅还原当前卡软链" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
-            if (ws) [ws runSlotOperation:slot isRestore:YES type:cType includeShared:NO forceFull:NO];
+            if (ws) [ws runSlotOperation:slot isRestore:YES type:cType includeShared:NO modeOverride:@"auto"];
         }]];
         [sheet addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
         sheet.popoverPresentationController.sourceView = sender;
@@ -1065,13 +1102,13 @@
         message:[NSString stringWithFormat:@"只还原卡 %@（%@）的软链与配置，不回滚另一张卡（恢复前自动保存安全点）。完成后请【手动关机再开机】。", slot, title ?: @""]
         preferredStyle:UIAlertControllerStyleAlert];
     [a addAction:[UIAlertAction actionWithTitle:@"恢复本卡" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _) {
-        if (ws) [ws runSlotOperation:slot isRestore:YES type:cType includeShared:NO forceFull:NO];
+        if (ws) [ws runSlotOperation:slot isRestore:YES type:cType includeShared:NO modeOverride:@"auto"];
     }]];
     [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:a animated:YES completion:nil];
 }
 
-- (void)runSlotOperation:(NSString *)slot isRestore:(BOOL)isRestore type:(NSString *)cType includeShared:(BOOL)includeShared forceFull:(BOOL)forceFull {
+- (void)runSlotOperation:(NSString *)slot isRestore:(BOOL)isRestore type:(NSString *)cType includeShared:(BOOL)includeShared modeOverride:(NSString *)modeOverride {
     self.cancelAccessRequested = NO;
     self.inWritePhase = NO;
     [self setBusyUI:YES];
@@ -1148,7 +1185,7 @@
             NSError *err = nil;
             BOOL ok = isRestore
                 ? [engRef restoreForSlot:slot carrierType:cType includeSharedOverlay:includeShared error:&err]
-                : [engRef installForSlot:slot carrierType:cType forceFullMode:forceFull error:&err];
+                : [engRef installForSlot:slot carrierType:cType modeOverride:modeOverride error:&err];
             NSString *reason = err.localizedDescription ?: @"";
 
             dispatch_async(dispatch_get_main_queue(), ^{
@@ -1298,25 +1335,25 @@
 - (void)applyCompatInfo:(NSDictionary *)compat {
     if (![compat isKindOfClass:[NSDictionary class]] || !_deviceModeLabel) return;
     _lastCompat = compat;
-    NSString *mode = compat[@"mode"] ?: @"blocked";
+    NSString *risk = compat[@"riskLevel"] ?: @"high_risk";
     NSString *name = compat[@"friendlyName"] ?: compat[@"machine"] ?: @"未知机型";
-    NSString *sym = @"xmark.octagon.fill";
+    NSString *sym = @"exclamationmark.octagon.fill";
     UIColor *col = [UIColor systemRedColor];
-    NSString *badge = @"暂不支持";
-    if ([mode isEqualToString:@"x80_full"]) {
+    NSString *badge = @"高危 · 推荐兼容模式";
+    if ([risk isEqualToString:@"none"]) {
         sym = @"checkmark.seal.fill";
         col = CBNGreen();
-        badge = @"X80 完整模式";
-    } else if ([mode isEqualToString:@"legacy_overlay_only"]) {
+        badge = @"推荐正常模式";
+    } else if ([risk isEqualToString:@"caution"]) {
         sym = @"exclamationmark.triangle.fill";
         col = [UIColor systemOrangeColor];
-        badge = @"兼容模式（原生 PRI）";
+        badge = @"推荐兼容模式";
     }
     UIImageSymbolConfiguration *ic = [UIImageSymbolConfiguration configurationWithPointSize:14 weight:UIFontWeightSemibold];
     _deviceIconView.image = [UIImage systemImageNamed:sym withConfiguration:ic];
     _deviceIconView.tintColor = col;
     _deviceModeLabel.text = [NSString stringWithFormat:@"%@ · %@", name, badge];
-    _deviceModeLabel.textColor = [mode isEqualToString:@"blocked"] ? col : CBNInk();
+    _deviceModeLabel.textColor = [risk isEqualToString:@"high_risk"] ? col : CBNInk();
 }
 
 - (void)onTapDevicePill {

@@ -67,6 +67,7 @@ typedef void (^CBNProgressBlock)(NSInteger step, NSInteger total, NSString * _No
 - (NSDictionary *)statusWithSystemGrantForSlot:(NSString *)slot carrierType:(nullable NSString *)type;
 - (BOOL)installForSlot:(NSString *)slot carrierType:(nullable NSString *)type error:(NSError **)error;
 - (BOOL)installForSlot:(NSString *)slot carrierType:(nullable NSString *)type forceFullMode:(BOOL)forceFull error:(NSError *_Nullable *_Nullable)error;
+- (BOOL)installForSlot:(NSString *)slot carrierType:(nullable NSString *)type modeOverride:(nullable NSString *)modeOverride error:(NSError *_Nullable *_Nullable)error;
 - (NSDictionary *)directoryLockStatus;
 - (BOOL)setCarrierDirectoriesLocked:(BOOL)locked error:(NSError *_Nullable *_Nullable)error;
 - (NSString *)priBundleDirNameForCarrierType:(NSString *)type;

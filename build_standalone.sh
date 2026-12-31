@@ -80,8 +80,8 @@ d["CFBundleExecutable"] = "CBN5GTool"
 d["CFBundleIdentifier"] = "com.cbn5g.helper.orbitb7636514"
 d["CFBundleDisplayName"] = "运营商5GA助手"
 d["CFBundleName"] = "运营商5GA助手"
-d["CFBundleShortVersionString"] = "1.5.0"
-d["CFBundleVersion"] = "22"
+d["CFBundleShortVersionString"] = "1.5.1"
+d["CFBundleVersion"] = "23"
 d["MinimumOSVersion"] = "15.0"
 d["DTPlatformName"] = "iphoneos"
 plistlib.dump(d, open(dst, "wb"), fmt=plistlib.FMT_XML)
@@ -102,7 +102,7 @@ for f in ("LICENSE", "NOTICE.txt", "STATEMENT.md"):
 print("Copied resources and legal notices:", len(copied), copied)
 PY
 
-IPA_OUT="$BUILD/运营商5GA助手_1.5.0_unsigned.ipa"
+IPA_OUT="$BUILD/运营商5GA助手_1.5.1_unsigned.ipa"
 python3 - "$OUT" "$IPA_OUT" <<'PY'
 import sys, zipfile, os, hashlib
 out_dir, out_ipa = sys.argv[1], sys.argv[2]
@@ -129,7 +129,7 @@ print(f"Mach-O: magic={hex(magic)} cputype={hex(cputype)} filetype={ftype} size=
 assert magic == 0xfeedfacf and cputype == 0x100000c
 pl = plistlib.load(open(os.path.join(app, "Info.plist"), "rb"))
 print("App version:", pl["CFBundleShortVersionString"], "build:", pl["CFBundleVersion"])
-assert pl["CFBundleShortVersionString"] == "1.5.0" and pl["CFBundleVersion"] == "22"
+assert pl["CFBundleShortVersionString"] == "1.5.1" and pl["CFBundleVersion"] == "23"
 for f in ["cmcc_pri.der.pri", "cmcc_sig_common.plist", "cmcc_sig_override.plist", "cmcc_official_base.plist",
           "unicom_pri.der.pri", "cuniq_bundle_carrier.plist", "cuniq_bundle_info.plist",
           "cuniq_bundle_root_override.plist", "cuniq_pri.der.pri", "cuniq_sig_common.plist",

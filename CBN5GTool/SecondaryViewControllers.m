@@ -240,13 +240,13 @@
             @"items": @[
                 @{
                     @"id": @"models",
-                    @"title": @"支持机型与三档模式说明",
-                    @"sub": @"X80 完整 / 14-16 兼容 / C1·C1X·C2 拦截",
+                    @"title": @"支持机型与推荐模式说明",
+                    @"sub": @"全部机型可自选正常/兼容，仅做推荐与高危提示",
                     @"icon": @"iphone",
                     @"color": CBNBlue(),
                     @"actionTitle": @"前往运行日志生成摘要",
                     @"actionKind": @"logs",
-                    @"body": [NSString stringWithFormat:@"# 支持机型与三档模式说明\n\n%@\n\n## 1. X80 完整模式\n• iPhone 17（18,3）、17 Pro（18,1）、17 Pro Max（18,2）、美版 iPhone 18 Pro Max（19,3）\n• 写入对应官方 PRI（大陆 6.2.162 / CUniq HK 0.1.161 / Singtel 6.2.161）及各版本官方 Overlay；若检测到非 X80 板号/PRI 将自动拦截。\n\n## 2. 老高通兼容模式\n• iPhone 14/14 Plus（14,7/14,8）、14 Pro/PM（15,2/15,3）、15/15 Plus（15,4/15,5）、15 Pro/PM（16,1/16,2）、16/Plus/Pro/PM（17,1..17,4）\n• 不写 X80 6.2.162 PRI、不动软链、原样保留原生 DerPri，仅开启 SA / VoNR / NRCA 开关；禁用官方 X80 兜底。\n\n## 3. 暂不支持（硬拦截）\n• iPhone 16e（17,5 C1）、iPhone Air（18,4 C1X）、iPhone 18 Pro（19,2 暂按 C2 拦截）、iPhone 13 及更早与未核验机型。", curModelLine]
+                    @"body": [NSString stringWithFormat:@"# 支持机型与推荐模式说明\n\n%@\n\n现已开放全部机型在点「开启 5G/5GA」弹窗内自选「正常模式」或「兼容模式」，系统只按硬件与基带特征给出推荐与风险提示：\n\n## 1. 推荐正常模式（X80 完整）\n• iPhone 17（18,3）、17 Pro（18,1）、17 Pro Max（18,2）、美版 iPhone 18 Pro Max（19,3，A3473）\n• 写入对应官方 PRI（大陆 6.2.162 / CUniq HK 0.1.161 / Singtel 6.2.161）及各版本官方 Overlay。若某张卡检测到非常规 PRI/板号，会自动改推兼容模式，仍可自选正常模式。\n\n## 2. 推荐兼容模式（老高通 / 非常规 PRI）\n• iPhone 14/14 Plus（14,7/14,8）、14 Pro/PM（15,2/15,3）、15/15 Plus（15,4/15,5）、15 Pro/PM（16,1/16,2）、16/Plus/Pro/PM（17,1..17,4）\n• 兼容模式保留原生 DerPri 与软链，仅开启 5G / SA / VoNR / NRCA；也可自选正常模式（同 v1.4.5）。\n\n## 3. 高危机型（推荐兼容模式，强行正常模式需二次确认）\n• iPhone 16e（17,5 C1）、iPhone Air（18,4 C1X）、iPhone 18 Pro（19,2 C2）、非美版 iPhone 18 Pro Max（19,7 C2）、iPhone 13 及更早与未核验机型。\n• 对非高通基带强行写入 X80 PRI 极可能导致无服务，请务必先留好备份。", curModelLine]
                 },
                 @{
                     @"id": @"backup",

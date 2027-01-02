@@ -399,7 +399,7 @@ SA_AmbientBackdropView *SA_InstallAmbientBackdrop(UIView *hostView) {
 UILabel *MKLabel(NSString *text, CGFloat size, UIFontWeight weight, UIColor *color) {
     UILabel *l = [[UILabel alloc] init];
     l.text = text;
-    l.font = SA_DynamicFont(nil, size, weight);
+    l.font = SA_DynamicFont(SA_StyleForBaseSize(size), size, weight);
     l.adjustsFontForContentSizeCategory = YES;
     l.textColor = color;
     l.numberOfLines = 0;

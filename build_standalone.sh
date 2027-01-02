@@ -44,13 +44,13 @@ echo "=== Compiling App sources (ARC) ==="
 APP_SRCS=(main CBNTrace AppDelegate UIHelpers SecondaryViewControllers ViewController StandaloneEngine StandaloneEngine+Diagnostics)
 APP_OBJS=()
 for name in "${APP_SRCS[@]}"; do
-  EXTRA_OPT=()
   case "$name" in
     UIHelpers|SecondaryViewControllers|ViewController)
-      EXTRA_OPT+=(-Oz)
+      EXTRA_OPT=(-Oz)
       echo "-> $name.m (-Oz)"
       ;;
     *)
+      EXTRA_OPT=(-O2)
       echo "-> $name.m (-O2)"
       ;;
   esac

@@ -78,13 +78,13 @@ fi
 echo "=== Compiling App sources (ARC) ==="
 APP_OBJS=()
 for name in main CBNTrace AppDelegate UIHelpers SecondaryViewControllers ViewController StandaloneEngine StandaloneEngine+Diagnostics; do
-  EXTRA_OPT=()
   case "$name" in
     UIHelpers|SecondaryViewControllers|ViewController)
-      EXTRA_OPT+=(-Oz)
+      EXTRA_OPT=(-Oz)
       echo "-> CBN5GTool/${name}.m (-Oz)"
       ;;
     *)
+      EXTRA_OPT=(-O2)
       echo "-> CBN5GTool/${name}.m (-O2)"
       ;;
   esac

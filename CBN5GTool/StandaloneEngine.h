@@ -60,6 +60,7 @@ typedef void (^CBNProgressBlock)(NSInteger step, NSInteger total, NSString * _No
 /// 运营商类型归一化：cbn / cmcc / unicom / cuniq / singtel / hkroam / telecom / unknown
 - (NSString *)normalizeCarrierType:(nullable NSString *)type forSlot:(NSString *)slot;
 - (NSString *)carrierTitleForType:(NSString *)type;
+- (NSArray<NSString *> *)mccmncListForCarrierType:(NSString *)type;
 /// 运营商上下文：type, title, mccmnc, mccmncList, bundleName, bundlePath, bundleFound, simMCCMNC
 - (NSDictionary *)carrierInfoForSlot:(NSString *)slot forcedType:(nullable NSString *)type;
 
@@ -91,6 +92,7 @@ typedef void (^CBNProgressBlock)(NSInteger step, NSInteger total, NSString * _No
 - (nullable NSDictionary *)importBackupFromURL:(NSURL *)fileURL error:(NSError *_Nullable *_Nullable)error;
 
 @property (nonatomic, copy, nullable) CBNProgressBlock progressHandler;
+@property (nonatomic, readonly) BOOL isOperationBusy;
 - (void)log:(NSString *)fmt, ... NS_FORMAT_FUNCTION(1, 2);
 - (NSString *)carrierNameForSlot:(NSString *)slot;
 

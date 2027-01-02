@@ -61,7 +61,7 @@ UIVisualEffect *SA_MakeGlassEffect(BOOL interactive) {
             }
         }
     }
-    return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterial];
+    return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterial];
 }
 
 void SA_ApplyGlassCorners(UIView *v, CGFloat radius, BOOL capsule) {
@@ -113,16 +113,19 @@ UIFont *SA_MonoFont(CGFloat baseSize) {
 
 void SA_HapticLight(void) {
     UIImpactFeedbackGenerator *g = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
+    [g prepare];
     [g impactOccurred];
 }
 
 void SA_HapticSelect(void) {
     UISelectionFeedbackGenerator *g = [[UISelectionFeedbackGenerator alloc] init];
+    [g prepare];
     [g selectionChanged];
 }
 
 void SA_HapticNotify(UINotificationFeedbackType type) {
     UINotificationFeedbackGenerator *g = [[UINotificationFeedbackGenerator alloc] init];
+    [g prepare];
     [g notificationOccurred:type];
 }
 
@@ -136,7 +139,7 @@ UIView *SA_MakeHairlineSeparator(CGFloat leadingInset) {
     wrap.translatesAutoresizingMaskIntoConstraints = NO;
     UIView *sep = [[UIView alloc] init];
     sep.backgroundColor = [UIColor separatorColor];
-    sep.alpha = 0.55;
+    sep.alpha = 0.45;
     sep.translatesAutoresizingMaskIntoConstraints = NO;
     [wrap addSubview:sep];
     [NSLayoutConstraint activateConstraints:@[
@@ -149,9 +152,39 @@ UIView *SA_MakeHairlineSeparator(CGFloat leadingInset) {
     return wrap;
 }
 
+// Apple 原生设置风格：高饱和实底连续圆角方块 + 纯白 SF Symbol
 UIView *SA_MakeIconBadge(NSString *symName, UIColor *tint, CGFloat size, CGFloat radius) {
     UIView *iconBg = [[UIView alloc] init];
-    iconBg.backgroundColor = [tint colorWithAlphaComponent:0.15];
+    iconBg.backgroundColor = tint ?: CBNBlue();
+    SA_ApplySquircle(iconBg, radius);
+    iconBg.userInteractionEnabled = NO;
+    iconBg.translatesAutoresizingMaskIntoConstraints = NO;
+
+    CGFloat pt = MAX(12.0, round(size * 0.54));
+    UIImageSymbolConfiguration *ic = [UIImageSymbolConfiguration configurationWithPointSize:pt weight:UIFontWeightSemibold];
+    UIImageView *iv = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:symName withConfiguration:ic]];
+    iv.tintColor = [UIColor whiteColor];
+    iv.contentMode = UIViewContentModeScaleAspectFit;
+    iv.userInteractionEnabled = NO;
+    iv.translatesAutoresizingMaskIntoConstraints = NO;
+    [iconBg addSubview:iv];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [iconBg.widthAnchor constraintEqualToConstant:size],
+        [iconBg.heightAnchor constraintEqualToConstant:size],
+        [iv.centerXAnchor constraintEqualToAnchor:iconBg.centerXAnchor],
+        [iv.centerYAnchor constraintEqualToAnchor:iconBg.centerYAnchor]
+    ]];
+    [iconBg setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [iconBg setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    return iconBg;
+}
+
+// 柔和浅底彩色图标徽章
+UIView *SA_MakeSoftIconBadge(NSString *symName, UIColor *tint, CGFloat size, CGFloat radius) {
+    UIView *iconBg = [[UIView alloc] init];
+    UIColor *col = tint ?: CBNBlue();
+    iconBg.backgroundColor = [col colorWithAlphaComponent:0.14];
     SA_ApplySquircle(iconBg, radius);
     iconBg.userInteractionEnabled = NO;
     iconBg.translatesAutoresizingMaskIntoConstraints = NO;
@@ -159,7 +192,7 @@ UIView *SA_MakeIconBadge(NSString *symName, UIColor *tint, CGFloat size, CGFloat
     CGFloat pt = MAX(12.0, round(size * 0.52));
     UIImageSymbolConfiguration *ic = [UIImageSymbolConfiguration configurationWithPointSize:pt weight:UIFontWeightSemibold];
     UIImageView *iv = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:symName withConfiguration:ic]];
-    iv.tintColor = tint;
+    iv.tintColor = col;
     iv.contentMode = UIViewContentModeScaleAspectFit;
     iv.userInteractionEnabled = NO;
     iv.translatesAutoresizingMaskIntoConstraints = NO;
@@ -181,11 +214,12 @@ UIView *SA_MakeBadgePill(NSString *text, UIColor *fg, UIColor *bg, UILabel **out
     pill.backgroundColor = bg;
     pill.userInteractionEnabled = NO;
     SA_ApplyGlassCorners(pill, 11.0, YES);
+    pill.clipsToBounds = YES;
     pill.translatesAutoresizingMaskIntoConstraints = NO;
 
     UILabel *lbl = [[UILabel alloc] init];
     lbl.text = text;
-    lbl.font = SA_DynamicFont(UIFontTextStyleCaption2, 11.0, UIFontWeightSemibold);
+    lbl.font = SA_DynamicFont(UIFontTextStyleCaption2, 11.5, UIFontWeightSemibold);
     lbl.adjustsFontForContentSizeCategory = YES;
     lbl.textColor = fg;
     lbl.numberOfLines = 1;
@@ -194,10 +228,10 @@ UIView *SA_MakeBadgePill(NSString *text, UIColor *fg, UIColor *bg, UILabel **out
     [pill addSubview:lbl];
 
     [NSLayoutConstraint activateConstraints:@[
-        [lbl.topAnchor constraintEqualToAnchor:pill.topAnchor constant:3],
-        [lbl.bottomAnchor constraintEqualToAnchor:pill.bottomAnchor constant:-3],
-        [lbl.leadingAnchor constraintEqualToAnchor:pill.leadingAnchor constant:8],
-        [lbl.trailingAnchor constraintEqualToAnchor:pill.trailingAnchor constant:-8]
+        [lbl.topAnchor constraintEqualToAnchor:pill.topAnchor constant:3.5],
+        [lbl.bottomAnchor constraintEqualToAnchor:pill.bottomAnchor constant:-3.5],
+        [lbl.leadingAnchor constraintEqualToAnchor:pill.leadingAnchor constant:9],
+        [lbl.trailingAnchor constraintEqualToAnchor:pill.trailingAnchor constant:-9]
     ]];
     [pill setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [pill setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
@@ -207,8 +241,73 @@ UIView *SA_MakeBadgePill(NSString *text, UIColor *fg, UIColor *bg, UILabel **out
 
 static UIColor *SA_CardBorderColor(UITraitCollection *tc) {
     BOOL dark = (tc && tc.userInterfaceStyle == UIUserInterfaceStyleDark);
-    return dark ? [UIColor colorWithWhite:1.0 alpha:0.08] : [UIColor colorWithWhite:0.0 alpha:0.05];
+    return dark ? [UIColor colorWithWhite:1.0 alpha:0.09] : [UIColor colorWithWhite:0.0 alpha:0.045];
 }
+
+#pragma mark - SA_ContentCard（高对比立体内容卡片：浅色微投影 + 深色细高光边 + 内层圆角裁切）
+
+@implementation SA_ContentCard {
+    UIView *_clipView;
+    CGFloat _radius;
+    BOOL _elevated;
+}
+
+- (instancetype)initWithRadius:(CGFloat)radius {
+    return [self initWithRadius:radius elevated:YES];
+}
+
+- (instancetype)initWithRadius:(CGFloat)radius elevated:(BOOL)elevated {
+    self = [super init];
+    if (self) {
+        _radius = radius;
+        _elevated = elevated;
+        self.backgroundColor = [UIColor clearColor];
+        self.clipsToBounds = NO;
+
+        _clipView = [[UIView alloc] init];
+        _clipView.backgroundColor = CBNCardBg();
+        SA_ApplySquircle(_clipView, radius);
+        _clipView.clipsToBounds = YES;
+        _clipView.layer.borderWidth = SA_HairlineHeight();
+        _clipView.translatesAutoresizingMaskIntoConstraints = NO;
+        [self addSubview:_clipView];
+        [NSLayoutConstraint activateConstraints:@[
+            [_clipView.topAnchor constraintEqualToAnchor:self.topAnchor],
+            [_clipView.bottomAnchor constraintEqualToAnchor:self.bottomAnchor],
+            [_clipView.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
+            [_clipView.trailingAnchor constraintEqualToAnchor:self.trailingAnchor]
+        ]];
+        [self applyElevationForTraits:self.traitCollection];
+    }
+    return self;
+}
+
+- (UIView *)contentView {
+    return _clipView;
+}
+
+- (void)applyElevationForTraits:(UITraitCollection *)tc {
+    BOOL dark = (tc && tc.userInterfaceStyle == UIUserInterfaceStyleDark);
+    _clipView.layer.borderColor = SA_CardBorderColor(tc).CGColor;
+    if (_elevated && !dark) {
+        self.layer.shadowColor = [UIColor colorWithWhite:0.0 alpha:0.065].CGColor;
+        self.layer.shadowOpacity = 1.0f;
+        self.layer.shadowRadius = 14.0;
+        self.layer.shadowOffset = CGSizeMake(0, 4);
+    } else {
+        self.layer.shadowOpacity = 0.0f;
+        self.layer.shadowRadius = 0.0;
+    }
+}
+
+- (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+    [super traitCollectionDidChange:previousTraitCollection];
+    [self applyElevationForTraits:self.traitCollection];
+}
+
+@end
+
+#pragma mark - SA_GlassCard（控制层真液态玻璃容器）
 
 @implementation SA_GlassCard {
     UIVisualEffectView *_blurView;
@@ -226,7 +325,7 @@ static UIColor *SA_CardBorderColor(UITraitCollection *tc) {
         self.backgroundColor = [UIColor clearColor];
 
         BOOL reduce = SA_ReduceTransparency();
-        UIVisualEffect *eff = reduce ? nil : (_isLiquid ? SA_MakeGlassEffect(interactive) : [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterial]);
+        UIVisualEffect *eff = reduce ? nil : (_isLiquid ? SA_MakeGlassEffect(interactive) : [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterial]);
         _blurView = [[UIVisualEffectView alloc] initWithEffect:eff];
         _blurView.translatesAutoresizingMaskIntoConstraints = NO;
         [self addSubview:_blurView];
@@ -246,7 +345,12 @@ static UIColor *SA_CardBorderColor(UITraitCollection *tc) {
     return self;
 }
 
+- (BOOL)usesNativeInteractiveGlass {
+    return (_isLiquid && _interactive && !SA_ReduceTransparency());
+}
+
 - (void)applyAppearanceForReduceTransparency:(BOOL)reduce {
+    BOOL dark = (self.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark);
     if (reduce) {
         _blurView.effect = nil;
         _blurView.contentView.backgroundColor = CBNCardBg();
@@ -254,21 +358,31 @@ static UIColor *SA_CardBorderColor(UITraitCollection *tc) {
         _blurView.clipsToBounds = YES;
         _blurView.layer.borderWidth = SA_HairlineHeight();
         _blurView.layer.borderColor = SA_CardBorderColor(self.traitCollection).CGColor;
+        self.layer.shadowOpacity = 0.0f;
     } else if (_isLiquid) {
-        // iOS 26/27 原生 Liquid Glass：全量卡片均使用真 UIGlassEffect + UICornerConfiguration，不叠假白边与 clipsToBounds
+        // iOS 26+ 控制层原生 Liquid Glass：UIGlassEffect + UICornerConfiguration 光学折射边
         _blurView.effect = SA_MakeGlassEffect(_interactive);
         _blurView.contentView.backgroundColor = [UIColor clearColor];
         _blurView.clipsToBounds = NO;
         _blurView.layer.borderWidth = 0.0;
+        self.layer.shadowOpacity = 0.0f;
         SA_ApplyGlassCorners(_blurView, _radius, NO);
     } else {
-        // iOS 15–25 回退真毛玻璃材质 + 细高光边
-        _blurView.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterial];
+        // iOS 15–25 清晰材质控制胶囊 + 细边 + 浅色微阴影
+        _blurView.effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterial];
         _blurView.contentView.backgroundColor = [UIColor clearColor];
         SA_ApplySquircle(_blurView, _radius);
         _blurView.clipsToBounds = YES;
         _blurView.layer.borderWidth = SA_HairlineHeight();
         _blurView.layer.borderColor = SA_CardBorderColor(self.traitCollection).CGColor;
+        if (!dark) {
+            self.layer.shadowColor = [UIColor colorWithWhite:0.0 alpha:0.06].CGColor;
+            self.layer.shadowOpacity = 1.0f;
+            self.layer.shadowRadius = 10.0;
+            self.layer.shadowOffset = CGSizeMake(0, 3);
+        } else {
+            self.layer.shadowOpacity = 0.0f;
+        }
     }
 }
 
@@ -286,12 +400,12 @@ static UIColor *SA_CardBorderColor(UITraitCollection *tc) {
 
 - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
     [super traitCollectionDidChange:previousTraitCollection];
-    if (SA_ReduceTransparency() || !_isLiquid) {
-        _blurView.layer.borderColor = SA_CardBorderColor(self.traitCollection).CGColor;
-    }
+    [self applyAppearanceForReduceTransparency:SA_ReduceTransparency()];
 }
 
 @end
+
+#pragma mark - SA_PressableRow
 
 @implementation SA_PressableRow {
     UIView *_highlightView;
@@ -332,6 +446,12 @@ static UIColor *SA_CardBorderColor(UITraitCollection *tc) {
     return self;
 }
 
+- (void)setHighlightCornerRadius:(CGFloat)highlightCornerRadius {
+    _highlightCornerRadius = highlightCornerRadius;
+    SA_ApplySquircle(_highlightView, highlightCornerRadius);
+    _highlightView.clipsToBounds = (highlightCornerRadius > 0.0);
+}
+
 - (UIView *)contentView {
     return _containerView;
 }
@@ -339,8 +459,9 @@ static UIColor *SA_CardBorderColor(UITraitCollection *tc) {
 - (void)setHighlighted:(BOOL)highlighted {
     [super setHighlighted:highlighted];
     BOOL reduceMotion = UIAccessibilityIsReduceMotionEnabled();
+    BOOL showFill = !(self.hostGlassCard && self.hostGlassCard.usesNativeInteractiveGlass);
     void (^apply)(void) = ^{
-        self->_highlightView.alpha = highlighted ? 1.0 : 0.0;
+        self->_highlightView.alpha = (highlighted && showFill) ? 1.0 : 0.0;
         if (self.usesSubtleScale && !reduceMotion) {
             self.transform = highlighted
                 ? (CGAffineTransform){0.985, 0, 0, 0.985, 0, 0}
@@ -356,112 +477,21 @@ static UIColor *SA_CardBorderColor(UITraitCollection *tc) {
 
 @end
 
-@implementation SA_AmbientBackdropView {
-    UIView *_orb1;
-    UIView *_orb2;
-    UIView *_orb3;
-    UIVisualEffectView *_veil;
-    BOOL _animating;
-}
+#pragma mark - SA_AmbientBackdropView（轻量纯净系统分组底板）
 
-static UIView *SA_MakeOrb(CGFloat diameter, UIColor *lightCol, UIColor *darkCol) {
-    UIView *v = [[UIView alloc] init];
-    v.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *tc) {
-        return (tc.userInterfaceStyle == UIUserInterfaceStyleDark) ? darkCol : lightCol;
-    }];
-    v.layer.cornerRadius = diameter * 0.5;
-    v.userInteractionEnabled = NO;
-    v.translatesAutoresizingMaskIntoConstraints = NO;
-    [v.widthAnchor constraintEqualToConstant:diameter].active = YES;
-    [v.heightAnchor constraintEqualToConstant:diameter].active = YES;
-    return v;
-}
+@implementation SA_AmbientBackdropView
 
 - (instancetype)init {
     self = [super init];
     if (self) {
         self.backgroundColor = CBNBg();
         self.userInteractionEnabled = NO;
-        self.clipsToBounds = YES;
-
-        // 柔和低饱和光晕底（让苹果原生 Liquid Glass 有色彩可折射，纯 UIView 零图片零 CoreGraphics）
-        _orb1 = SA_MakeOrb(320.0,
-                           [UIColor colorWithRed:0.12 green:0.53 blue:1.0 alpha:0.22],
-                           [UIColor colorWithRed:0.08 green:0.42 blue:0.95 alpha:0.32]);
-        _orb2 = SA_MakeOrb(280.0,
-                           [UIColor colorWithRed:0.18 green:0.80 blue:0.88 alpha:0.19],
-                           [UIColor colorWithRed:0.08 green:0.65 blue:0.78 alpha:0.24]);
-        _orb3 = SA_MakeOrb(300.0,
-                           [UIColor colorWithRed:0.46 green:0.42 blue:0.96 alpha:0.16],
-                           [UIColor colorWithRed:0.38 green:0.30 blue:0.88 alpha:0.26]);
-        [self addSubview:_orb1];
-        [self addSubview:_orb2];
-        [self addSubview:_orb3];
-
-        _veil = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterial]];
-        _veil.userInteractionEnabled = NO;
-        _veil.translatesAutoresizingMaskIntoConstraints = NO;
-        [self addSubview:_veil];
-
-        [NSLayoutConstraint activateConstraints:@[
-            [_orb1.topAnchor constraintEqualToAnchor:self.topAnchor constant:-60],
-            [_orb1.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:-90],
-            [_orb2.centerYAnchor constraintEqualToAnchor:self.centerYAnchor constant:-40],
-            [_orb2.trailingAnchor constraintEqualToAnchor:self.trailingAnchor constant:95],
-            [_orb3.bottomAnchor constraintEqualToAnchor:self.bottomAnchor constant:80],
-            [_orb3.leadingAnchor constraintEqualToAnchor:self.leadingAnchor constant:-40],
-            [_veil.topAnchor constraintEqualToAnchor:self.topAnchor],
-            [_veil.bottomAnchor constraintEqualToAnchor:self.bottomAnchor],
-            [_veil.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
-            [_veil.trailingAnchor constraintEqualToAnchor:self.trailingAnchor]
-        ]];
-        [self applyBackdropReduceTransparency];
-        [[NSNotificationCenter defaultCenter] addObserver:self
-                                                 selector:@selector(applyBackdropReduceTransparency)
-                                                     name:UIAccessibilityReduceTransparencyStatusDidChangeNotification
-                                                   object:nil];
     }
     return self;
 }
 
-- (void)dealloc {
-    [[NSNotificationCenter defaultCenter] removeObserver:self];
-}
-
-- (void)applyBackdropReduceTransparency {
-    BOOL reduce = SA_ReduceTransparency();
-    _orb1.hidden = reduce;
-    _orb2.hidden = reduce;
-    _orb3.hidden = reduce;
-    _veil.hidden = reduce;
-    if (reduce) [self stopAmbientMotion];
-}
-
-- (void)startAmbientMotion {
-    if (_animating || UIAccessibilityIsReduceMotionEnabled() || SA_ReduceTransparency()) return;
-    _animating = YES;
-    UIViewAnimationOptions opts = UIViewAnimationOptionRepeat | UIViewAnimationOptionAutoreverse | UIViewAnimationOptionCurveEaseInOut | UIViewAnimationOptionAllowUserInteraction;
-    [UIView animateWithDuration:9.0 delay:0 options:opts animations:^{
-        self->_orb1.transform = (CGAffineTransform){1, 0, 0, 1, 22, 18};
-    } completion:nil];
-    [UIView animateWithDuration:11.0 delay:0.6 options:opts animations:^{
-        self->_orb2.transform = (CGAffineTransform){1, 0, 0, 1, -20, -16};
-    } completion:nil];
-    [UIView animateWithDuration:13.0 delay:1.2 options:opts animations:^{
-        self->_orb3.transform = (CGAffineTransform){1, 0, 0, 1, 18, -22};
-    } completion:nil];
-}
-
-- (void)stopAmbientMotion {
-    if (!_animating) return;
-    _animating = NO;
-    [_orb1.layer removeAllAnimations];
-    [_orb2.layer removeAllAnimations];
-    [_orb3.layer removeAllAnimations];
-    _orb1.transform = (CGAffineTransform){1, 0, 0, 1, 0, 0};
-    _orb2.transform = (CGAffineTransform){1, 0, 0, 1, 0, 0};
-    _orb3.transform = (CGAffineTransform){1, 0, 0, 1, 0, 0};
-}
+- (void)startAmbientMotion {}
+- (void)stopAmbientMotion {}
 
 @end
 
@@ -495,7 +525,7 @@ UILabel *MKLabel(NSString *text, CGFloat size, UIFontWeight weight, UIColor *col
 }
 
 UIView *MKCard(UIStackView **outStack, CGFloat spacing, UIEdgeInsets insets) {
-    SA_GlassCard *card = [[SA_GlassCard alloc] initWithRadius:22.0 interactive:NO];
+    SA_ContentCard *card = [[SA_ContentCard alloc] initWithRadius:20.0 elevated:YES];
     card.translatesAutoresizingMaskIntoConstraints = NO;
 
     UIStackView *st = [[UIStackView alloc] init];
@@ -537,7 +567,7 @@ UIButton *MKCfgBtn(NSString *title, NSString *symName, BOOL filled, UIColor *tin
     cfg.baseForegroundColor = fg;
     cfg.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
     cfg.imagePadding = 6.0;
-    cfg.contentInsets = NSDirectionalEdgeInsetsMake(8, 12, 8, 12);
+    cfg.contentInsets = NSDirectionalEdgeInsetsMake(10, 14, 10, 14);
     if (symName.length) {
         UIImageSymbolConfiguration *ic = [UIImageSymbolConfiguration configurationWithPointSize:MAX(12.0, fontSize - 1) weight:UIFontWeightSemibold];
         cfg.image = [UIImage systemImageNamed:symName withConfiguration:ic];
@@ -549,6 +579,8 @@ UIButton *MKCfgBtn(NSString *title, NSString *symName, BOOL filled, UIColor *tin
         return out;
     };
     UIButton *b = [UIButton buttonWithConfiguration:cfg primaryAction:nil];
+    b.titleLabel.adjustsFontForContentSizeCategory = YES;
+    b.titleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
     b.translatesAutoresizingMaskIntoConstraints = NO;
     return b;
 }
@@ -571,7 +603,7 @@ UIButton *MKSecondaryBtn(NSString *title, NSString *symName, CGFloat fontSize) {
     cfg.baseForegroundColor = CBNInk();
     cfg.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
     cfg.imagePadding = 5.0;
-    cfg.contentInsets = NSDirectionalEdgeInsetsMake(8, 10, 8, 10);
+    cfg.contentInsets = NSDirectionalEdgeInsetsMake(10, 12, 10, 12);
     if (symName.length) {
         UIImageSymbolConfiguration *ic = [UIImageSymbolConfiguration configurationWithPointSize:MAX(12.0, fontSize - 1) weight:UIFontWeightSemibold];
         cfg.image = [UIImage systemImageNamed:symName withConfiguration:ic];
@@ -583,8 +615,58 @@ UIButton *MKSecondaryBtn(NSString *title, NSString *symName, CGFloat fontSize) {
         return out;
     };
     UIButton *b = [UIButton buttonWithConfiguration:cfg primaryAction:nil];
+    b.titleLabel.adjustsFontForContentSizeCategory = YES;
+    b.titleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
     b.translatesAutoresizingMaskIntoConstraints = NO;
     return b;
+}
+
+void SA_PresentSafely(UIViewController *host, UIViewController *vcToPresent) {
+    if (!host || !vcToPresent) return;
+    UIViewController *anchor = host;
+    while (anchor.presentedViewController && !anchor.presentedViewController.isBeingDismissed) {
+        anchor = anchor.presentedViewController;
+    }
+    if (anchor.isBeingDismissed) return;
+    [anchor presentViewController:vcToPresent animated:YES completion:nil];
+}
+
+void SA_ConfigureSheet(UIViewController *vc, CGFloat preferredHeight, BOOL allowLarge) {
+    UISheetPresentationController *sheet = vc.sheetPresentationController;
+    if (!sheet) return;
+    sheet.prefersGrabberVisible = YES;
+    if (!SA_IsLiquidGlassAvailable()) {
+        sheet.preferredCornerRadius = 28.0;
+    }
+    NSMutableArray<UISheetPresentationControllerDetent *> *detents = [NSMutableArray array];
+    if (preferredHeight > 0.0) {
+        Class dCls = [UISheetPresentationControllerDetent class];
+        SEL customSel = NSSelectorFromString(@"customDetentWithIdentifier:resolver:");
+        if ([dCls respondsToSelector:customSel]) {
+            CGFloat targetH = preferredHeight;
+            CGFloat (^resolver)(id) = ^CGFloat(id ctx) {
+                SEL maxSel = NSSelectorFromString(@"maximumDetentValue");
+                CGFloat maxV = 640.0;
+                if (ctx && [ctx respondsToSelector:maxSel]) {
+                    maxV = ((CGFloat (*)(id, SEL))objc_msgSend)(ctx, maxSel);
+                }
+                return MIN(targetH, maxV * 0.92);
+            };
+            id customDet = ((id (*)(id, SEL, NSString *, CGFloat (^)(id)))objc_msgSend)(dCls, customSel, @"sa_fit", resolver);
+            if (customDet) [detents addObject:(UISheetPresentationControllerDetent *)customDet];
+        }
+        if (detents.count == 0) {
+            [detents addObject:[UISheetPresentationControllerDetent mediumDetent]];
+        }
+        if (allowLarge) {
+            [detents addObject:[UISheetPresentationControllerDetent largeDetent]];
+        }
+    } else {
+        [detents addObject:(allowLarge
+            ? [UISheetPresentationControllerDetent largeDetent]
+            : [UISheetPresentationControllerDetent mediumDetent])];
+    }
+    sheet.detents = detents;
 }
 
 BOOL SA_EnsureAccessWithCancel(StandaloneEngine *eng,

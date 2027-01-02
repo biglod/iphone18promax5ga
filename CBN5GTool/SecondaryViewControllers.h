@@ -19,7 +19,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-/// 原生半屏模式选择 Sheet（替代超长透明 UIAlertController）
+/// 原生自适应半屏模式选择 Sheet（带原生导航栏关闭键与上下文脚注）
 @interface ModeSelectSheetController : UIViewController
 - (instancetype)initWithTitle:(NSString *)title
                     badgeText:(NSString *)badgeText
@@ -28,10 +28,27 @@ NS_ASSUME_NONNULL_BEGIN
                   warningText:(nullable NSString *)warningText
                       options:(NSArray<NSDictionary *> *)options
                      onSelect:(void (^)(NSString *modeKey))onSelect;
+- (instancetype)initWithTitle:(NSString *)title
+                    badgeText:(NSString *)badgeText
+                   badgeColor:(UIColor *)badgeColor
+                  summaryText:(NSString *)summaryText
+                  warningText:(nullable NSString *)warningText
+                   footerText:(nullable NSString *)footerText
+                      options:(NSArray<NSDictionary *> *)options
+                     onSelect:(void (^)(NSString *modeKey))onSelect;
++ (void)presentFromViewController:(UIViewController *)vc
+                            title:(NSString *)title
+                        badgeText:(NSString *)badgeText
+                       badgeColor:(UIColor *)badgeColor
+                      summaryText:(NSString *)summaryText
+                      warningText:(nullable NSString *)warningText
+                       footerText:(nullable NSString *)footerText
+                          options:(NSArray<NSDictionary *> *)options
+                         onSelect:(void (^)(NSString *modeKey))onSelect;
 @end
 
-/// Tab 2「工具」页（收拢排障工具、备份与恢复、保护与日常开关、开发者调试、关于与支持）
-@interface ToolsViewController : UIViewController
+/// Tab 2「工具」页（原生 InsetGrouped 分组表：排查与诊断、备份与恢复、保护与日常开关、开发者调试、关于与支持）
+@interface ToolsViewController : UITableViewController
 @property (nonatomic, readonly) BOOL isOperationBusy;
 @property (nonatomic, copy, nullable) BOOL (^isHomeBusy)(void);
 @property (nonatomic, copy, nullable) void (^onOptionsChanged)(void);
@@ -60,6 +77,7 @@ NS_ASSUME_NONNULL_BEGIN
 @end
 
 @interface BackupManagerViewController : UITableViewController <UIDocumentPickerDelegate>
+@property (nonatomic, readonly) BOOL isOperationBusy;
 @property (nonatomic, copy, nullable) void (^onBackupsChanged)(void);
 @end
 

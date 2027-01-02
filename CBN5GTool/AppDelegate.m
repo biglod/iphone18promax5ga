@@ -25,6 +25,7 @@
 @interface AppDelegate () <UITabBarControllerDelegate>
 @property (nonatomic, weak) ViewController *homeVC;
 @property (nonatomic, weak) ToolsViewController *toolsVC;
+@property (nonatomic, weak) UINavigationController *toolsNav;
 @end
 
 @implementation AppDelegate
@@ -63,6 +64,7 @@
 
     self.homeVC = homeVC;
     self.toolsVC = toolsVC;
+    self.toolsNav = toolsNav;
 
     UITabBarController *tabVC = [[UITabBarController alloc] init];
     tabVC.delegate = self;
@@ -85,17 +87,31 @@
     return YES;
 }
 
+- (BOOL)isBackupFlowBusy {
+    if (!self.toolsNav) return NO;
+    for (UIViewController *vc in self.toolsNav.viewControllers) {
+        if ([vc isKindOfClass:[BackupManagerViewController class]] && [(BackupManagerViewController *)vc isOperationBusy]) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
 - (BOOL)tabBarController:(UITabBarController *)tabBarController shouldSelectViewController:(UIViewController *)viewController {
-    if (viewController == tabBarController.selectedViewController) return YES;
     BOOL homeBusy = (self.homeVC && self.homeVC.isOperationBusy);
     BOOL toolsBusy = (self.toolsVC && self.toolsVC.isOperationBusy);
-    if (homeBusy || toolsBusy) {
+    BOOL backupBusy = [self isBackupFlowBusy];
+    BOOL engineBusy = [[StandaloneEngine sharedEngine] isOperationBusy];
+    // 忙碌期间不仅拦截跨 Tab 切换，还拦截重复点当前 Tab（防止 UITabBarController 强制 popToRoot 销毁忙碌中的备份页）
+    if (homeBusy || toolsBusy || backupBusy || engineBusy) {
         SA_HapticNotify(UINotificationFeedbackTypeWarning);
         UIViewController *top = tabBarController.selectedViewController;
         if (top && !top.presentedViewController) {
-            NSString *msg = homeBusy
-                ? @"正在写入或恢复配置，请等待当前操作完成后再切换页面。"
-                : @"正在切换目录防回写锁状态，请稍候。";
+            NSString *msg = backupBusy
+                ? @"正在执行安全备份、恢复或官方兜底操作，请等待当前操作完成后再离开。"
+                : (homeBusy
+                    ? @"正在写入或恢复配置，请等待当前操作完成后再切换页面。"
+                    : @"正在执行系统配置或目录锁操作，请稍候。");
             UIAlertController *a = [UIAlertController alertControllerWithTitle:@"操作进行中"
                                                                       message:msg
                                                                preferredStyle:UIAlertControllerStyleAlert];
@@ -104,6 +120,7 @@
         }
         return NO;
     }
+    if (viewController == tabBarController.selectedViewController) return YES;
     return YES;
 }
 

@@ -21,7 +21,8 @@
 
 | 版本 | 状态 | 源码提交时间（UTC+8） | Commit SHA | GitHub Release 发布时间（UTC+8） | 安装包名称 / 大小 | SHA-256 |
 | --- | --- | --- | --- | --- | --- | --- |
-| **v1.5.0 (build 22)** | 正式 Release（最新） | `2026-12-31 13:36:37` | [`d62e6ae`](https://github.com/biglod/iphone18promax5ga/commit/d62e6ae)（Tag [`29a0db3`](https://github.com/biglod/iphone18promax5ga/commit/29a0db3)） | `2026-12-31 14:19:37` | `Operator5GA_1.5.0_b22_sdk26.5_unsigned.ipa`（`1,024,454` B） | `0f4579849e39000e8c027babb41e2500170cfd215620233b4fbb067a83183bfc` |
+| **v1.5.2 (build 24)** | 正式 Release（最新） | `2027-01-02 13:48:39` | [`63094e0`](https://github.com/biglod/iphone18promax5ga/commit/63094e0)（Tag `v1.5.2`） | `2027-01-02 14:03:47` | `Operator5GA_1.5.2_b24_sdk26.5_unsigned.ipa`（`1,031,258` B） | `6a70c6279d4291b429dc5d94cbbfa26c1ac983bd0ab5f8bc1d59e7578797a36f` |
+| **v1.5.0 (build 22)** | 正式 Release | `2026-12-31 13:36:37` | [`d62e6ae`](https://github.com/biglod/iphone18promax5ga/commit/d62e6ae)（Tag [`29a0db3`](https://github.com/biglod/iphone18promax5ga/commit/29a0db3)） | `2026-12-31 14:19:37` | `Operator5GA_1.5.0_b22_sdk26.5_unsigned.ipa`（`1,024,454` B） | `0f4579849e39000e8c027babb41e2500170cfd215620233b4fbb067a83183bfc` |
 | **v1.4.7 (build 20)** | 正式 Release（已热更新） | `2026-12-30 16:23:23` | [`ccfeb56`](https://github.com/biglod/iphone18promax5ga/commit/ccfeb56) | `2026-12-30 13:43:14`（资产 `16:41:23` 替换） | `Operator5GA_1.4.7_b20_sdk26.5_unsigned.ipa`（`966,899` B） | `b0e651ff3f6e71c57640064d705e180a868fbb97fb303236f10f84e1e5594b97` |
 | **v1.4.5 (build 18)** | 正式 Release（已更新） | `2026-12-29 13:49:56` | [`e9f0d54`](https://github.com/biglod/iphone18promax5ga/commit/e9f0d546505a622f19295484b2ad63971d4c16b6) | `2026-12-29 11:27:34`（资产 `13:57:56` 替换） | `Operator5GA_1.4.5_b18_sdk26.5_unsigned.ipa`（`1,126,245` B） | `cb376b81e6a44996f504ee433153d90882c5232cd4d3a77bcf13924e24e30081` |
 | **v1.4.3 (build 17)** | 正式 Release | `2026-12-29 00:29:28` | [`d50f575`](https://github.com/biglod/iphone18promax5ga/commit/d50f5756eb9d959a15e9bc03250c7f4471219b56) | `2026-12-29 00:31:18` | `Operator5GA_1.4.3_b17_unsigned.ipa`（`613,722` B） | `b1bbfe17781cc3aa61fd66a3a82483801b67d0fd1f273e691e0e9cd1ee8d5609` |
@@ -35,7 +36,7 @@
 
 > 注：`v1.3.1` 与 `v1.3.2` 保留为原始 Git 源码提交记录，未补打伪造日期的历史 Tag。
 
-## 3. 完整提交历史（按时间正序，截至 `d62e6ae`）
+## 3. 完整提交历史（按时间正序，截至 `63094e0`）
 
 | # | 提交时间（UTC+8） | Commit | 作者 | 摘要 |
 | --- | --- | --- | --- | --- |
@@ -105,6 +106,13 @@
 | 64 | `2026-12-31 13:06:15` | `a5b8f1e` | `biglod` | fix(ui): group homepage cards, merge device/radio bar, align PLMN link, and fix clipped UISwitch |
 | 65 | `2026-12-31 13:36:37` | `d62e6ae` | `biglod` | fix(v1.5.0): menu scroll cache, round-3 safety hardening, and copy polish |
 | 66 | `2026-12-31 14:19:06` | `29a0db3` | `biglod` | docs: sync README, CHANGELOG, PITFALLS, and timeline for v1.5.0 (build 22) |
+| 67 | `2026-12-31 14:20:13` | `093f19c` | `biglod` | docs: backfill exact v1.5.0 Release timestamp in README and timeline |
+| 68 | `2026-12-31 20:34:27` | `391ccbe` | `biglod` | feat(v1.5.1): add iPhone19,7 label, unblock 19,3 PRI warn, and let all models self-select mode |
+| 69 | `2027-01-02 13:03:12` | `02fc3fc` | `biglod` | feat(v1.5.2): smart link_state status, Scheme A UI polish, mode sheet, and lossless slimming |
+| 70 | `2027-01-02 13:05:09` | `06026c5` | `biglod` | fix(v1.5.2): fix bash 3.2 empty EXTRA_OPT array and UIHelpers -Wnonnull |
+| 71 | `2027-01-02 13:23:43` | `99fc0ae` | `biglod` | feat(v1.5.2): 2-tab minimal homepage with prominent sponsor banner and grouped Tools tab |
+| 72 | `2027-01-02 13:37:09` | `ed9c885` | `biglod` | fix(v1.5.2): restore full Liquid Glass components, separate donate/footer, and enable mode picker pill |
+| 73 | `2027-01-02 13:48:39` | `63094e0` | `biglod` | polish(v1.5.2): airy v1.4.5-style spacing, LargeTitle, and full Liquid Glass group cards on Tools tab |
 
 ## 4. 可核验的内嵌版权标识（自 `a2207fb` / `v1.4.2` 起）
 

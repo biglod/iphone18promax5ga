@@ -79,3 +79,10 @@
 - **长副标题将 `UISwitch` 挤出卡片边界**：约束写法易压缩右侧开关；统一改为横向 `UIStackView`（图标与 `UISwitch` 设 `Required` hugging/compression，文本栈设 `DefaultLow`）。
 - **多地区载体差异隔离与老高通性能取舍**：CUniq HK（`45407`）独立 `0.1.161` PRI 与 `unicom_hk` 关键词防与大陆联通串包；Singtel（`52501`）仅处理 `74.0` Overlay 且保留官方 `5G+` 标识；港澳漫游 `hkroam` 禁入兜底与 `CarrierLab.bundle` 并动态读取 `NonPublicNetwork.bundle`。老高通 `14/15/16` 默认兼容模式补齐 `Show5GSwitch` / `Enable5GAutoByDefault`，仅允许主动选择实验性全量模式（`!priExplicitUnknownNonX80`）。
 - **复制粘贴校验变量遗漏**：`restoreFromSnapshotDirUnlocked:` 预校验循环曾误用仅存在于 `verifyBackupAtPath:` 的 `needSHA`/`mismatch`；提交前 `git diff` 审查拦截并改为 `dict == mLinks` 与错误码 `1005` 提前返回。
+
+## 16. `v1.5.2` 液态玻璃、2-Tab、`core.autocrlf` 与 Release/Actions 哈希差异
+- **`self.title` 会覆盖底栏 Tab 标题**：在 `UITabBarController` 子导航栈里设置 `self.title = @"5GA 助手"` 会同时改写 `tabBarItem.title`（覆盖原本的 `5GA`）；应仅设置 `self.navigationItem.title`。
+- **不透明 `InsetGrouped` 表格破坏玻璃统一感 & 过紧间距贴边**：`ToolsViewController` 使用 `UITableViewStyleInsetGrouped` 会渲染纯白实色行；改为 `UIScrollView` + 无缝 `SA_GlassCard(radius:24, interactive:YES)` 分组卡并保留 `14～18pt` 留白与 `46pt` 按钮高度。`SA_GlassCard` 不可仅在 `interactive:YES` 时启用 `UIGlassEffect`，否则普通卡片会失去玻璃折射感。
+- **macOS Bash 3.2 `set -u` 空数组报错**：`EXTRA_OPT=()` 在 Bash 3.2 + `set -u` 下展开 `"${EXTRA_OPT[@]}"` 会触发 `unbound variable`；所有构建分支均须显式赋值（如 `EXTRA_OPT=(-O2)` / `EXTRA_OPT=(-Oz)`）。
+- **Windows `core.autocrlf=true` 破坏 plist SHA-256**：切分支时 CRLF 转换会导致 12 份 `cuniq_*.plist`/`singtel_*.plist` 校验失败；已在 `.gitattributes` 锁定 `Resources/*.plist -text`。
+- **Release 资产与 `main` Actions Artifact 哈希差数字节**：`v1.5.0` 发布时上传了 `ci/v1.5.0` 构建的 IPA（`1,024,454 B`），合并 `main` 后 CI 再次重编产生 `1,024,457 B`（Xcode `LC_UUID`/zip 时间戳非确定性）。后续正式发布统一先推 `main`，再下载并校验该 `main` CI 产出的同一个 IPA 上传 Release，确保三处哈希 100% 一致。

@@ -4,13 +4,13 @@
 修改代码或发布版本前，请先阅读本文件，并按需查阅 [ARCHITECTURE.md](docs/ARCHITECTURE.md)、[PITFALLS.md](docs/PITFALLS.md)、[CHANGELOG.md](CHANGELOG.md)、[STATEMENT.md](STATEMENT.md) 与 [EVIDENCE_TIMELINE.md](docs/EVIDENCE_TIMELINE.md)。
 
 ## 1. 项目概览
-- **目标**：iPhone 17 系列 / 美版 iPhone 18 Pro Max（X80 完整模式）及 iPhone 14/15/16 高通系列（老高通 Overlay-only 兼容模式）运营商 5G / 5GA 参数配置工具（C1/C1X/C2 与 ≤iPhone 13 硬拦截），纯本地运行、无联网上报，GPL-3.0-or-later。
+- **目标**：iPhone 17 系列 / 美版 iPhone 18 Pro Max（`iPhone19,3`，推荐 X80 完整模式）与 iPhone 14/15/16 高通系列（推荐兼容模式）运营商 5G / 5GA 参数配置工具；全部机型允许自选「正常 / 兼容」模式（`iPhone19,7` 非美版 18 Pro Max / C1 / C1X / C2 与 ≤iPhone 13 标红高危提示并须二次确认），纯本地运行、无联网上报，GPL-3.0-or-later。
 - **技术栈**：Objective-C（ARC，iOS 15.0+）+ `Vendor/WQAccess`（hotd0g / worse_query）。
-- **当前版本**：`1.5.0 (build 22)`（基于稳定基线 `v1.3.3` 干净重构；旧 `v1.3.4～v1.3.9` 已弃用）。
+- **当前版本**：`1.5.2 (build 24)`（基于稳定基线 `v1.3.3` 干净重构；旧 `v1.3.4～v1.3.9` 已弃用）。
 - **Bundle ID**：`com.cbn5g.helper.orbitb7636514`，显示名：`运营商5GA助手`。
 
 ## 2. 目录速览
-- `CBN5GTool/`：App 核心源码（`StandaloneEngine.h/.m` 核心引擎与备份、`StandaloneEngine+Internal.h` / `StandaloneEngine+Diagnostics.m` 素材自检与 USB 轮询、`UIHelpers.h/.m` 液态玻璃与公共组件、`SecondaryViewControllers.h/.m` 指南/赞赏/日志/备份管理、`ViewController.m` 主页、`Assets.xcassets` 三态图标、`CBNTrace.m` 崩溃轨迹、`Info.plist` 版本元数据）。
+- `CBN5GTool/`：App 核心源码（`AppDelegate.m` 原生 2-Tab 根控制器、`StandaloneEngine.h/.m` 核心引擎与备份、`StandaloneEngine+Internal.h` / `StandaloneEngine+Diagnostics.m` 素材自检与 USB 轮询、`UIHelpers.h/.m` 全量 Liquid Glass 与公共组件、`SecondaryViewControllers.h/.m` 工具页/指南/赞赏/日志/备份管理、`ViewController.m` 极简主页、`Assets.xcassets` 三态图标、`CBNTrace.m` 崩溃轨迹、`Info.plist` 版本元数据）。
 - `Resources/`：六家运营商 Overlay 底稿（可改）、41 项苹果官方带签名原件锁定条目（35 个唯一磁盘文件，**严禁改动**）、回退图标（`AppIcon60x60@2x.png` / `@3x.png`）、双收款码（`donate_qr.jpg` 支付宝、`donate_wechat.jpg` 微信）与第三方赞助海报（`sponsor_banner.jpg`）。
 - `docs/`：项目记忆与维权档案（`ARCHITECTURE.md` 架构、`PITFALLS.md` 踩坑本、`EVIDENCE_TIMELINE.md` 发布时间线与权属核验）。
 - `LICENSE` / `NOTICE.txt` / `STATEMENT.md`：GPL-3.0 协议、第三方致谢与正式版权声明（构建时随附进 `.app` 包）。
@@ -50,6 +50,7 @@
   ```
 
 ## 5. 发布版本同步清单
+**发布与哈希一致性**：正式发布 Release 时统一先推 `main`，直接下载并上传该 `main` CI 产出的同一个 IPA（避免 `ci/**` 与 `main` 重复编译因 `LC_UUID`/时间戳差数字节），文档回填提交仅改动 `build-ipa.yml` `paths:` 之外的文件。
 版本号现主要由 `Info.plist` 动态读取，升版时需同步以下位置并跑 `python scripts/verify_repo.py`：
 1. `CBN5GTool/Info.plist`（`CFBundleShortVersionString`、`CFBundleVersion`）
 2. `build_standalone.sh`（version/build 变量、输出名与断言）

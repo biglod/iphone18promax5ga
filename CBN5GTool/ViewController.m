@@ -104,11 +104,11 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
     CBNTraceLog(@"ViewController v%@ UI viewDidLoad enter", [StandaloneEngine appVersionDisplay]);
-    self.title = @"5GA 助手";
+    self.navigationItem.title = @"5GA 助手";
     self.view.backgroundColor = CBNBg();
-    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
     if (self.navigationController) {
-        self.navigationController.navigationBar.prefersLargeTitles = NO;
+        self.navigationController.navigationBar.prefersLargeTitles = YES;
         self.navigationController.navigationBar.tintColor = CBNBlue();
     }
     if (!SA_IsLiquidGlassAvailable()) {
@@ -329,12 +329,12 @@
 
     _rootStack = [[UIStackView alloc] init];
     _rootStack.axis = UILayoutConstraintAxisVertical;
-    _rootStack.spacing = 6;
+    _rootStack.spacing = 14;
     _rootStack.translatesAutoresizingMaskIntoConstraints = NO;
     [_scrollView addSubview:_rootStack];
     [NSLayoutConstraint activateConstraints:@[
-        [_rootStack.topAnchor constraintEqualToAnchor:_scrollView.contentLayoutGuide.topAnchor constant:6],
-        [_rootStack.bottomAnchor constraintEqualToAnchor:_scrollView.contentLayoutGuide.bottomAnchor constant:-8],
+        [_rootStack.topAnchor constraintEqualToAnchor:_scrollView.contentLayoutGuide.topAnchor constant:10],
+        [_rootStack.bottomAnchor constraintEqualToAnchor:_scrollView.contentLayoutGuide.bottomAnchor constant:-28],
         [_rootStack.leadingAnchor constraintEqualToAnchor:_scrollView.frameLayoutGuide.leadingAnchor constant:16],
         [_rootStack.trailingAnchor constraintEqualToAnchor:_scrollView.frameLayoutGuide.trailingAnchor constant:-16]
     ]];
@@ -359,15 +359,15 @@
 
 - (SimCardBox *)buildOneCardView:(NSString *)slot {
     SimCardBox *box = [SimCardBox new];
-    SA_GlassCard *card = [[SA_GlassCard alloc] initWithRadius:18.0 interactive:YES];
+    SA_GlassCard *card = [[SA_GlassCard alloc] initWithRadius:24.0 interactive:YES];
     card.translatesAutoresizingMaskIntoConstraints = NO;
     box.cardView = card;
 
     UIStackView *st = [[UIStackView alloc] init];
     st.axis = UILayoutConstraintAxisVertical;
-    st.spacing = 4;
+    st.spacing = 8;
     st.alignment = UIStackViewAlignmentFill;
-    st.layoutMargins = UIEdgeInsetsMake(9, 14, 9, 14);
+    st.layoutMargins = UIEdgeInsetsMake(16, 16, 16, 16);
     st.layoutMarginsRelativeArrangement = YES;
     st.translatesAutoresizingMaskIntoConstraints = NO;
     [card.contentView addSubview:st];
@@ -513,23 +513,23 @@
     [subL.heightAnchor constraintGreaterThanOrEqualToConstant:15].active = YES;
     box.subStatusLabel = subL;
     [st addArrangedSubview:subL];
-    [st setCustomSpacing:6 afterView:subL];
+    [st setCustomSpacing:12 afterView:subL];
 
-    // 行 4：主按钮「开启 5G/5GA」（62% 宽）+ 次按钮「恢复」（38% 宽），原生 Liquid Glass 按钮高 40pt
+    // 行 4：主按钮「开启 5G/5GA」（62% 宽）+ 次按钮「恢复」（38% 宽），原生 Liquid Glass 胶囊高 46pt
     UIStackView *btnRow = [[UIStackView alloc] init];
     btnRow.axis = UILayoutConstraintAxisHorizontal;
-    btnRow.spacing = 9;
+    btnRow.spacing = 10;
     btnRow.distribution = UIStackViewDistributionFill;
     btnRow.translatesAutoresizingMaskIntoConstraints = NO;
 
-    UIButton *bInst = MKCfgBtn(@"开启 5G/5GA", @"bolt.fill", YES, CBNBlue(), [UIColor whiteColor], 14.5);
-    [bInst.heightAnchor constraintEqualToConstant:40].active = YES;
+    UIButton *bInst = MKCfgBtn(@"开启 5G/5GA", @"bolt.fill", YES, CBNBlue(), [UIColor whiteColor], 15.0);
+    [bInst.heightAnchor constraintEqualToConstant:46].active = YES;
     bInst.tag = [slot isEqualToString:@"1"] ? 201 : 202;
     [bInst addTarget:self action:@selector(onInstallTapped:) forControlEvents:UIControlEventTouchUpInside];
     box.installBtn = bInst;
 
-    UIButton *bRest = MKSecondaryBtn(@"恢复", @"arrow.counterclockwise", 14.5);
-    [bRest.heightAnchor constraintEqualToConstant:40].active = YES;
+    UIButton *bRest = MKSecondaryBtn(@"恢复", @"arrow.counterclockwise", 15.0);
+    [bRest.heightAnchor constraintEqualToConstant:46].active = YES;
     bRest.tag = [slot isEqualToString:@"1"] ? 301 : 302;
     [bRest addTarget:self action:@selector(onRestoreTapped:) forControlEvents:UIControlEventTouchUpInside];
     box.restoreBtn = bRest;
@@ -605,7 +605,7 @@
 }
 
 - (UIView *)buildDeviceModePill {
-    SA_GlassCard *card = [[SA_GlassCard alloc] initWithRadius:14.0 interactive:YES];
+    SA_GlassCard *card = [[SA_GlassCard alloc] initWithRadius:22.0 interactive:YES];
     card.translatesAutoresizingMaskIntoConstraints = NO;
 
     SA_PressableRow *pill = [[SA_PressableRow alloc] init];
@@ -648,7 +648,7 @@
     row.axis = UILayoutConstraintAxisHorizontal;
     row.alignment = UIStackViewAlignmentCenter;
     row.spacing = 6;
-    row.layoutMargins = UIEdgeInsetsMake(6, 12, 6, 11);
+    row.layoutMargins = UIEdgeInsetsMake(10, 14, 10, 13);
     row.layoutMarginsRelativeArrangement = YES;
     row.translatesAutoresizingMaskIntoConstraints = NO;
 
@@ -663,7 +663,7 @@
         [row.bottomAnchor constraintEqualToAnchor:pill.contentView.bottomAnchor],
         [row.leadingAnchor constraintEqualToAnchor:pill.contentView.leadingAnchor],
         [row.trailingAnchor constraintEqualToAnchor:pill.contentView.trailingAnchor],
-        [pill.heightAnchor constraintGreaterThanOrEqualToConstant:34]
+        [pill.heightAnchor constraintGreaterThanOrEqualToConstant:44]
     ]];
     return card;
 }
@@ -790,9 +790,9 @@
 #pragma mark - 独立赞赏入口条（放在赞助商海报正上方，1 步弹半屏收款码）
 
 - (UIView *)buildDonatePill {
-    SA_GlassCard *card = [[SA_GlassCard alloc] initWithRadius:14.0 interactive:YES];
+    SA_GlassCard *card = [[SA_GlassCard alloc] initWithRadius:20.0 interactive:YES];
     card.translatesAutoresizingMaskIntoConstraints = NO;
-    [card.heightAnchor constraintGreaterThanOrEqualToConstant:36].active = YES;
+    [card.heightAnchor constraintGreaterThanOrEqualToConstant:52].active = YES;
 
     SA_PressableRow *btn = [[SA_PressableRow alloc] init];
     btn.translatesAutoresizingMaskIntoConstraints = NO;
@@ -800,40 +800,35 @@
     btn.accessibilityHint = @"弹出支付宝和微信收款码";
     [btn addTarget:self action:@selector(onOpenDonate) forControlEvents:UIControlEventTouchUpInside];
 
-    UIImageSymbolConfiguration *cupCfg = [UIImageSymbolConfiguration configurationWithPointSize:13.5 weight:UIFontWeightSemibold];
-    UIImageView *cupIV = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"cup.and.saucer.fill" withConfiguration:cupCfg]];
-    cupIV.tintColor = [UIColor systemOrangeColor];
-    cupIV.contentMode = UIViewContentModeScaleAspectFit;
-    cupIV.translatesAutoresizingMaskIntoConstraints = NO;
-    [cupIV setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    UIView *iconBg = SA_MakeIconBadge(@"cup.and.saucer.fill", [UIColor systemOrangeColor], 30.0, 8.0);
 
     UILabel *tL = [[UILabel alloc] init];
     tL.text = @"请作者喝奶茶 · 赞赏";
-    tL.font = SA_DynamicFont(UIFontTextStyleFootnote, 13.0, UIFontWeightSemibold);
+    tL.font = SA_DynamicFont(UIFontTextStyleSubheadline, 15.0, UIFontWeightSemibold);
     tL.adjustsFontForContentSizeCategory = YES;
     tL.textColor = CBNInk();
     tL.numberOfLines = 1;
 
     UILabel *rL = [[UILabel alloc] init];
     rL.text = @"支付宝 / 微信";
-    rL.font = SA_DynamicFont(UIFontTextStyleCaption1, 11.5, UIFontWeightRegular);
+    rL.font = SA_DynamicFont(UIFontTextStyleFootnote, 12.5, UIFontWeightRegular);
     rL.adjustsFontForContentSizeCategory = YES;
     rL.textColor = CBNSub();
     rL.numberOfLines = 1;
     [rL setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
 
-    UIImageSymbolConfiguration *chCfg = [UIImageSymbolConfiguration configurationWithPointSize:10.5 weight:UIFontWeightSemibold];
+    UIImageSymbolConfiguration *chCfg = [UIImageSymbolConfiguration configurationWithPointSize:11.5 weight:UIFontWeightSemibold];
     UIImageView *arrow = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right" withConfiguration:chCfg]];
     arrow.tintColor = [UIColor tertiaryLabelColor];
     arrow.translatesAutoresizingMaskIntoConstraints = NO;
-    [arrow.widthAnchor constraintEqualToConstant:9].active = YES;
+    [arrow.widthAnchor constraintEqualToConstant:10].active = YES;
     [arrow setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
 
-    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[cupIV, tL, rL, arrow]];
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[iconBg, tL, rL, arrow]];
     row.axis = UILayoutConstraintAxisHorizontal;
     row.alignment = UIStackViewAlignmentCenter;
-    row.spacing = 6;
-    row.layoutMargins = UIEdgeInsetsMake(6, 13, 6, 11);
+    row.spacing = 10;
+    row.layoutMargins = UIEdgeInsetsMake(10, 14, 10, 14);
     row.layoutMarginsRelativeArrangement = YES;
     row.translatesAutoresizingMaskIntoConstraints = NO;
 
@@ -859,7 +854,7 @@
     UIImage *img = p ? [UIImage imageWithContentsOfFile:p] : nil;
     if (!img) return nil;
 
-    SA_GlassCard *card = [[SA_GlassCard alloc] initWithRadius:18.0 interactive:YES];
+    SA_GlassCard *card = [[SA_GlassCard alloc] initWithRadius:24.0 interactive:YES];
     card.translatesAutoresizingMaskIntoConstraints = NO;
 
     SA_PressableRow *tap = [[SA_PressableRow alloc] init];
@@ -870,8 +865,8 @@
     UIView *cv = tap.contentView;
 
     UIView *imgWrap = [[UIView alloc] init];
-    // 同心圆角：外卡 18 - padding 5 = 内图 13
-    SA_ApplySquircle(imgWrap, 13.0);
+    // 同心圆角：外卡 24 - padding 6 = 内图 18
+    SA_ApplySquircle(imgWrap, 18.0);
     imgWrap.clipsToBounds = YES;
     imgWrap.backgroundColor = [UIColor secondarySystemFillColor];
     imgWrap.translatesAutoresizingMaskIntoConstraints = NO;
@@ -904,10 +899,10 @@
         [tap.leadingAnchor constraintEqualToAnchor:card.contentView.leadingAnchor],
         [tap.trailingAnchor constraintEqualToAnchor:card.contentView.trailingAnchor],
 
-        [imgWrap.topAnchor constraintEqualToAnchor:cv.topAnchor constant:5],
-        [imgWrap.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor constant:-5],
-        [imgWrap.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:5],
-        [imgWrap.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-5],
+        [imgWrap.topAnchor constraintEqualToAnchor:cv.topAnchor constant:6],
+        [imgWrap.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor constant:-6],
+        [imgWrap.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:6],
+        [imgWrap.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-6],
         [imgWrap.heightAnchor constraintEqualToAnchor:imgWrap.widthAnchor multiplier:ratio],
 
         [imgV.topAnchor constraintEqualToAnchor:imgWrap.topAnchor],
@@ -933,7 +928,7 @@
     st.axis = UILayoutConstraintAxisVertical;
     st.alignment = UIStackViewAlignmentCenter;
     st.spacing = 1;
-    st.layoutMargins = UIEdgeInsetsMake(2, 8, 2, 8);
+    st.layoutMargins = UIEdgeInsetsMake(6, 8, 6, 8);
     st.layoutMarginsRelativeArrangement = YES;
 
     NSString *verText = [NSString stringWithFormat:@"v%@ (build %@) · 纯本地无联网\n开源免费 (GPL-3.0) · biglod · github.com/biglod/iphone18promax5ga",
@@ -960,7 +955,7 @@
         return out;
     };
     UIButton *bLic = [UIButton buttonWithConfiguration:bCfg primaryAction:nil];
-    [bLic.heightAnchor constraintGreaterThanOrEqualToConstant:28].active = YES;
+    [bLic.heightAnchor constraintGreaterThanOrEqualToConstant:44].active = YES;
     [bLic addTarget:self action:@selector(onOpenLicense) forControlEvents:UIControlEventTouchUpInside];
     [st addArrangedSubview:bLic];
     return st;

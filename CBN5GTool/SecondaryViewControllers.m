@@ -245,16 +245,26 @@
 
 @end
 
-#pragma mark - Tab 2「工具」页（收拢排障诊断、备份与恢复、保护与开关、调试、关于）
+#pragma mark - Tab 2「工具」页（5 张全量 Liquid Glass 分组卡 + 精简无废话 Footer）
 
 @implementation ToolsViewController {
     StandaloneEngine *_eng;
     dispatch_queue_t _workQueue;
+    SA_AmbientBackdropView *_backdrop;
+    UIScrollView *_scrollView;
+    UIStackView *_rootStack;
     BOOL _lockBusy;
     BOOL _assetCheckBusy;
     UISwitch *_dirLockSwitch;
+    UILabel *_dirLockSubLabel;
     UISwitch *_wifiSwitch;
     UISwitch *_usbSwitch;
+    UILabel *_backupSubLabel;
+    UILabel *_backupBadgeLabel;
+    UIView *_backupBadgeView;
+    UILabel *_assetSubLabel;
+    UIActivityIndicatorView *_assetSpinner;
+    UIButton *_nrIconBtn;
     NSDictionary *_dirLockState;
     NSDictionary *_backupSummary;
     NSString *_lastAssetCheckSub;
@@ -266,9 +276,9 @@
 }
 
 - (instancetype)init {
-    self = [super initWithStyle:UITableViewStyleInsetGrouped];
+    self = [super init];
     if (self) {
-        self.title = @"工具";
+        self.navigationItem.title = @"工具";
     }
     return self;
 }
@@ -277,9 +287,8 @@
     [super viewDidLoad];
     _eng = [StandaloneEngine sharedEngine];
     _workQueue = dispatch_queue_create("com.cbn5g.tools.work", DISPATCH_QUEUE_SERIAL);
+    self.navigationItem.title = @"工具";
     self.view.backgroundColor = CBNBg();
-    self.tableView.backgroundColor = [UIColor clearColor];
-    self.tableView.backgroundView = SA_MakeAmbientBackdropView();
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
     if (self.navigationController) {
         self.navigationController.navigationBar.prefersLargeTitles = YES;
@@ -294,22 +303,311 @@
         self.navigationItem.compactAppearance = stdNav;
         self.navigationItem.scrollEdgeAppearance = edgeNav;
     }
-    self.tableView.rowHeight = UITableViewAutomaticDimension;
-    self.tableView.estimatedRowHeight = 58;
+
     _lastAssetCheckSub = @"35 份素材 / 41 项校验 · 点即检测";
     _lastAssetCheckColor = CBNSub();
+    [self buildToolsUI];
     [self syncAllStateAndReload];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
+    [_backdrop startAmbientMotion];
     [self syncAllStateAndReload];
+}
+
+- (void)viewWillDisappear:(BOOL)animated {
+    [super viewWillDisappear:animated];
+    [_backdrop stopAmbientMotion];
+}
+
+- (void)buildToolsUI {
+    _backdrop = SA_InstallAmbientBackdrop(self.view);
+
+    _scrollView = [[UIScrollView alloc] init];
+    _scrollView.backgroundColor = [UIColor clearColor];
+    _scrollView.alwaysBounceVertical = YES;
+    _scrollView.showsVerticalScrollIndicator = NO;
+    _scrollView.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:_scrollView];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [_scrollView.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
+        [_scrollView.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+        [_scrollView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [_scrollView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor]
+    ]];
+    [self setContentScrollView:_scrollView forEdge:NSDirectionalRectEdgeAll];
+
+    _rootStack = [[UIStackView alloc] init];
+    _rootStack.axis = UILayoutConstraintAxisVertical;
+    _rootStack.spacing = 18;
+    _rootStack.translatesAutoresizingMaskIntoConstraints = NO;
+    [_scrollView addSubview:_rootStack];
+    [NSLayoutConstraint activateConstraints:@[
+        [_rootStack.topAnchor constraintEqualToAnchor:_scrollView.contentLayoutGuide.topAnchor constant:8],
+        [_rootStack.bottomAnchor constraintEqualToAnchor:_scrollView.contentLayoutGuide.bottomAnchor constant:-32],
+        [_rootStack.leadingAnchor constraintEqualToAnchor:_scrollView.frameLayoutGuide.leadingAnchor constant:16],
+        [_rootStack.trailingAnchor constraintEqualToAnchor:_scrollView.frameLayoutGuide.trailingAnchor constant:-16]
+    ]];
+
+    // Group 0: 排查与诊断
+    UIView *g0r0 = [self makeNavRow:@"book.closed.fill" color:[UIColor systemIndigoColor] title:@"问题指南" subtitle:@"常见故障排查 · 机型说明 · 搜索" subOut:NULL trailing:nil disclosure:YES action:@selector(onTapGuide)];
+    UIView *g0r1 = [self makeNavRow:@"doc.text.magnifyingglass" color:[UIColor systemPurpleColor] title:@"运行日志与报告" subtitle:@"摘要 / 报告 / 执行 / 异常" subOut:NULL trailing:nil disclosure:YES action:@selector(onTapLogs)];
+    _assetSpinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
+    _assetSpinner.hidesWhenStopped = YES;
+    UIView *g0r2 = [self makeNavRow:@"checkmark.shield.fill" color:CBNGreen() title:@"素材完整性自检" subtitle:_lastAssetCheckSub subOut:&_assetSubLabel trailing:_assetSpinner disclosure:YES action:@selector(onRunVerifyAssets)];
+    [_rootStack addArrangedSubview:[self makeGlassGroup:@"排查与诊断" rows:@[g0r0, g0r1, g0r2]]];
+
+    // Group 1: 备份与恢复
+    UILabel *bBadgeL = nil;
+    _backupBadgeView = SA_MakeBadgePill(@"0 份", CBNBlue(), [CBNBlue() colorWithAlphaComponent:0.12], &bBadgeL);
+    _backupBadgeLabel = bBadgeL;
+    _backupBadgeView.hidden = YES;
+    UIView *g1r0 = [self makeNavRow:@"clock.arrow.circlepath" color:CBNBlue() title:@"安全备份与恢复" subtitle:@"支持直存文件与官方纯净底稿兜底" subOut:&_backupSubLabel trailing:_backupBadgeView disclosure:YES action:@selector(onTapBackups)];
+    [_rootStack addArrangedSubview:[self makeGlassGroup:@"备份与恢复" rows:@[g1r0]]];
+
+    // Group 2: 保护与日常开关
+    UIView *g2r0 = [self makeSwitchRow:@"lock.shield.fill" color:CBNGreen() title:@"目录防回写锁" subtitle:@"待授权读取 · 换卡/改卡贴前关" subOut:&_dirLockSubLabel swOut:&_dirLockSwitch action:@selector(onToggleDirLock:)];
+    UIView *g2r1 = [self makeSwitchRow:@"wifi" color:CBNBlue() title:@"连 Wi-Fi 保持 5G SA" subtitle:@"实验 · 重新点「开启 5G/5GA」后生效" subOut:NULL swOut:&_wifiSwitch action:@selector(onToggleWiFiSASetting:)];
+    UIButtonConfiguration *popCfg = [UIButtonConfiguration plainButtonConfiguration];
+    popCfg.title = [self currentNRIconLabel];
+    popCfg.baseForegroundColor = CBNBlue();
+    popCfg.image = [UIImage systemImageNamed:@"chevron.down" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:10 weight:UIFontWeightBold]];
+    popCfg.imagePlacement = NSDirectionalRectEdgeTrailing;
+    popCfg.imagePadding = 4.0;
+    popCfg.contentInsets = NSDirectionalEdgeInsetsMake(6, 10, 6, 4);
+    UIFont *pf = SA_DynamicFont(UIFontTextStyleSubheadline, 14.5, UIFontWeightSemibold);
+    popCfg.titleTextAttributesTransformer = ^NSDictionary<NSAttributedStringKey, id> *(NSDictionary<NSAttributedStringKey, id> *incoming) {
+        NSMutableDictionary *out = [incoming mutableCopy] ?: [NSMutableDictionary dictionary];
+        out[NSFontAttributeName] = pf;
+        return out;
+    };
+    _nrIconBtn = [UIButton buttonWithConfiguration:popCfg primaryAction:nil];
+    _nrIconBtn.showsMenuAsPrimaryAction = YES;
+    _nrIconBtn.menu = [self buildNRIconMenu];
+    UIView *g2r2 = [self makeNavRow:@"antenna.radiowaves.left.and.right" color:[UIColor systemIndigoColor] title:@"5G 状态栏图标" subtitle:@"全局偏好 · 重新写入后生效" subOut:NULL trailing:_nrIconBtn disclosure:NO action:@selector(onTapNRIcon)];
+    [_rootStack addArrangedSubview:[self makeGlassGroup:@"保护与日常开关" rows:@[g2r0, g2r1, g2r2]]];
+
+    // Group 3: 开发者调试
+    UIView *g3r0 = [self makeSwitchRow:@"terminal" color:[UIColor systemOrangeColor] title:@"USB 调试通道（task.json）" subtitle:@"默认关 · 仅排障临时开启" subOut:NULL swOut:&_usbSwitch action:@selector(onToggleUsbSetting:)];
+    [_rootStack addArrangedSubview:[self makeGlassGroup:@"开发者调试" rows:@[g3r0]]];
+
+    // Group 4: 关于与支持
+    UIView *g4r0 = [self makeNavRow:@"cup.and.saucer.fill" color:[UIColor systemOrangeColor] title:@"赞赏支持" subtitle:@"自愿请作者喝奶茶 · 支付宝 / 微信" subOut:NULL trailing:nil disclosure:YES action:@selector(onTapDonate)];
+    NSString *verSub = [NSString stringWithFormat:@"v%@ (build %@) · GPL-3.0-or-later · biglod",
+                        [StandaloneEngine appVersionShort], [StandaloneEngine appBuildString]];
+    UIView *g4r1 = [self makeNavRow:@"info.circle.fill" color:CBNBlue() title:@"开源协议与版权声明" subtitle:verSub subOut:NULL trailing:nil disclosure:YES action:@selector(onTapLicense)];
+    [_rootStack addArrangedSubview:[self makeGlassGroup:@"关于与支持" rows:@[g4r0, g4r1]]];
+}
+
+- (UIView *)makeGlassGroup:(NSString *)header rows:(NSArray<UIView *> *)rows {
+    UIStackView *wrap = [[UIStackView alloc] init];
+    wrap.axis = UILayoutConstraintAxisVertical;
+    wrap.spacing = 7;
+
+    if (header.length) {
+        UILabel *hL = [[UILabel alloc] init];
+        hL.text = header;
+        hL.font = SA_DynamicFont(UIFontTextStyleFootnote, 13.0, UIFontWeightSemibold);
+        hL.adjustsFontForContentSizeCategory = YES;
+        hL.textColor = CBNSub();
+        UIStackView *hPad = [[UIStackView alloc] initWithArrangedSubviews:@[hL]];
+        hPad.layoutMargins = UIEdgeInsetsMake(0, 14, 0, 14);
+        hPad.layoutMarginsRelativeArrangement = YES;
+        [wrap addArrangedSubview:hPad];
+    }
+
+    SA_GlassCard *card = [[SA_GlassCard alloc] initWithRadius:24.0 interactive:YES];
+    UIStackView *st = [[UIStackView alloc] init];
+    st.axis = UILayoutConstraintAxisVertical;
+    st.spacing = 0;
+    st.translatesAutoresizingMaskIntoConstraints = NO;
+    for (NSUInteger i = 0; i < rows.count; i++) {
+        [st addArrangedSubview:rows[i]];
+        if (i + 1 < rows.count) [st addArrangedSubview:SA_MakeHairlineSeparator(56.0)];
+    }
+    [card.contentView addSubview:st];
+    [NSLayoutConstraint activateConstraints:@[
+        [st.topAnchor constraintEqualToAnchor:card.contentView.topAnchor],
+        [st.bottomAnchor constraintEqualToAnchor:card.contentView.bottomAnchor],
+        [st.leadingAnchor constraintEqualToAnchor:card.contentView.leadingAnchor],
+        [st.trailingAnchor constraintEqualToAnchor:card.contentView.trailingAnchor]
+    ]];
+    [wrap addArrangedSubview:card];
+    return wrap;
+}
+
+- (UIView *)makeNavRow:(NSString *)sym
+                 color:(UIColor *)tint
+                 title:(NSString *)title
+              subtitle:(NSString *)subtitle
+                subOut:(UILabel * __strong *)subOut
+              trailing:(nullable UIView *)trailing
+            disclosure:(BOOL)disclosure
+                action:(SEL)action {
+    SA_PressableRow *rowBtn = [[SA_PressableRow alloc] init];
+    rowBtn.translatesAutoresizingMaskIntoConstraints = NO;
+    [rowBtn addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
+
+    UIView *badge = SA_MakeIconBadge(sym, tint, 30.0, 8.0);
+    UILabel *tL = [[UILabel alloc] init];
+    tL.text = title;
+    tL.font = SA_DynamicFont(UIFontTextStyleBody, 15.5, UIFontWeightMedium);
+    tL.adjustsFontForContentSizeCategory = YES;
+    tL.textColor = CBNInk();
+    tL.numberOfLines = 1;
+
+    UILabel *sL = [[UILabel alloc] init];
+    sL.text = subtitle;
+    sL.font = SA_DynamicFont(UIFontTextStyleFootnote, 12.5, UIFontWeightRegular);
+    sL.adjustsFontForContentSizeCategory = YES;
+    sL.textColor = CBNSub();
+    sL.numberOfLines = 2;
+    if (subOut) *subOut = sL;
+
+    UIStackView *textSt = [[UIStackView alloc] initWithArrangedSubviews:@[tL, sL]];
+    textSt.axis = UILayoutConstraintAxisVertical;
+    textSt.spacing = 2;
+    [textSt setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+    [textSt setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+
+    NSMutableArray<UIView *> *items = [NSMutableArray arrayWithObjects:badge, textSt, nil];
+    if (trailing) {
+        [trailing setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+        [trailing setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+        [items addObject:trailing];
+    }
+    if (disclosure) {
+        UIImageSymbolConfiguration *chCfg = [UIImageSymbolConfiguration configurationWithPointSize:12.5 weight:UIFontWeightSemibold];
+        UIImageView *chev = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right" withConfiguration:chCfg]];
+        chev.tintColor = [UIColor tertiaryLabelColor];
+        chev.translatesAutoresizingMaskIntoConstraints = NO;
+        [chev.widthAnchor constraintEqualToConstant:10].active = YES;
+        [chev setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+        [chev setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+        [items addObject:chev];
+    }
+
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:items];
+    row.axis = UILayoutConstraintAxisHorizontal;
+    row.alignment = UIStackViewAlignmentCenter;
+    row.spacing = 12;
+    row.layoutMargins = UIEdgeInsetsMake(12, 14, 12, 14);
+    row.layoutMarginsRelativeArrangement = YES;
+    row.translatesAutoresizingMaskIntoConstraints = NO;
+    [rowBtn.contentView addSubview:row];
+    [NSLayoutConstraint activateConstraints:@[
+        [row.topAnchor constraintEqualToAnchor:rowBtn.contentView.topAnchor],
+        [row.bottomAnchor constraintEqualToAnchor:rowBtn.contentView.bottomAnchor],
+        [row.leadingAnchor constraintEqualToAnchor:rowBtn.contentView.leadingAnchor],
+        [row.trailingAnchor constraintEqualToAnchor:rowBtn.contentView.trailingAnchor],
+        [rowBtn.heightAnchor constraintGreaterThanOrEqualToConstant:58]
+    ]];
+    rowBtn.accessibilityLabel = subtitle.length ? [NSString stringWithFormat:@"%@，%@", title, subtitle] : title;
+    return rowBtn;
+}
+
+- (UIView *)makeSwitchRow:(NSString *)sym
+                    color:(UIColor *)tint
+                    title:(NSString *)title
+                 subtitle:(NSString *)subtitle
+                   subOut:(UILabel * __strong *)subOut
+                    swOut:(UISwitch * __strong *)swOut
+                   action:(SEL)action {
+    UIView *wrap = [[UIView alloc] init];
+    wrap.translatesAutoresizingMaskIntoConstraints = NO;
+
+    UIView *badge = SA_MakeIconBadge(sym, tint, 30.0, 8.0);
+    UILabel *tL = [[UILabel alloc] init];
+    tL.text = title;
+    tL.font = SA_DynamicFont(UIFontTextStyleBody, 15.5, UIFontWeightMedium);
+    tL.adjustsFontForContentSizeCategory = YES;
+    tL.textColor = CBNInk();
+    tL.numberOfLines = 1;
+
+    UILabel *sL = [[UILabel alloc] init];
+    sL.text = subtitle;
+    sL.font = SA_DynamicFont(UIFontTextStyleFootnote, 12.5, UIFontWeightRegular);
+    sL.adjustsFontForContentSizeCategory = YES;
+    sL.textColor = CBNSub();
+    sL.numberOfLines = 2;
+    if (subOut) *subOut = sL;
+
+    UIStackView *textSt = [[UIStackView alloc] initWithArrangedSubviews:@[tL, sL]];
+    textSt.axis = UILayoutConstraintAxisVertical;
+    textSt.spacing = 2;
+    [textSt setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+    [textSt setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+
+    UISwitch *sw = [[UISwitch alloc] init];
+    sw.onTintColor = tint;
+    sw.accessibilityLabel = title;
+    [sw addTarget:self action:action forControlEvents:UIControlEventValueChanged];
+    [sw setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [sw setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    if (swOut) *swOut = sw;
+
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[badge, textSt, sw]];
+    row.axis = UILayoutConstraintAxisHorizontal;
+    row.alignment = UIStackViewAlignmentCenter;
+    row.spacing = 12;
+    row.layoutMargins = UIEdgeInsetsMake(12, 14, 12, 14);
+    row.layoutMarginsRelativeArrangement = YES;
+    row.translatesAutoresizingMaskIntoConstraints = NO;
+    [wrap addSubview:row];
+    [NSLayoutConstraint activateConstraints:@[
+        [row.topAnchor constraintEqualToAnchor:wrap.topAnchor],
+        [row.bottomAnchor constraintEqualToAnchor:wrap.bottomAnchor],
+        [row.leadingAnchor constraintEqualToAnchor:wrap.leadingAnchor],
+        [row.trailingAnchor constraintEqualToAnchor:wrap.trailingAnchor],
+        [wrap.heightAnchor constraintGreaterThanOrEqualToConstant:58]
+    ]];
+    return wrap;
 }
 
 - (void)syncAllStateAndReload {
     _backupSummary = [_eng backupCardSummary];
     _dirLockState = [_eng directoryLockStatus];
-    [self.tableView reloadData];
+
+    NSUInteger totalCnt = [_backupSummary[@"total"] unsignedIntegerValue];
+    NSUInteger manualCnt = [_backupSummary[@"manual"] unsignedIntegerValue];
+    NSString *latestAt = [_backupSummary[@"latestAt"] isKindOfClass:[NSString class]] ? _backupSummary[@"latestAt"] : @"";
+    _backupSubLabel.text = (totalCnt == 0)
+        ? @"支持直存文件与官方纯净底稿兜底"
+        : (latestAt.length
+            ? [NSString stringWithFormat:@"手动 %lu · 最近 %@ · 支持兜底还原", (unsigned long)manualCnt, latestAt]
+            : [NSString stringWithFormat:@"手动 %lu 份 · 支持校验与导出", (unsigned long)manualCnt]);
+    _backupBadgeView.hidden = (totalCnt == 0);
+    _backupBadgeLabel.text = [NSString stringWithFormat:@"%lu 份", (unsigned long)totalCnt];
+
+    BOOL readable = [_dirLockState[@"readable"] boolValue];
+    BOOL allLocked = [_dirLockState[@"allLocked"] boolValue];
+    NSInteger lc = [_dirLockState[@"lockedCount"] integerValue];
+    NSInteger tot = [_dirLockState[@"total"] integerValue];
+    _dirLockSubLabel.text = !readable
+        ? @"待授权读取 · 换卡/改卡贴前关"
+        : (allLocked
+            ? [NSString stringWithFormat:@"%ld/%ld 已锁 · 换卡/改卡贴前关", (long)lc, (long)tot]
+            : [NSString stringWithFormat:@"%ld/%ld 已锁 · 已解锁可换卡/改卡贴", (long)lc, (long)tot]);
+    [_dirLockSwitch setOn:allLocked animated:NO];
+    _dirLockSwitch.enabled = !_lockBusy;
+
+    [_wifiSwitch setOn:[NSUserDefaults.standardUserDefaults boolForKey:@"sa_on_wifi_enabled"] animated:NO];
+    [_usbSwitch setOn:[NSUserDefaults.standardUserDefaults boolForKey:@"usb_automation_enabled"] animated:NO];
+
+    if (_nrIconBtn) {
+        UIButtonConfiguration *cfg = _nrIconBtn.configuration;
+        cfg.title = [self currentNRIconLabel];
+        _nrIconBtn.configuration = cfg;
+        _nrIconBtn.menu = [self buildNRIconMenu];
+        _nrIconBtn.accessibilityLabel = [NSString stringWithFormat:@"5G 状态栏图标，当前 %@", [self currentNRIconLabel]];
+    }
+
+    _assetSubLabel.text = _lastAssetCheckSub;
+    _assetSubLabel.textColor = _lastAssetCheckColor;
+    if (_assetCheckBusy) [_assetSpinner startAnimating];
+    else [_assetSpinner stopAnimating];
 }
 
 - (void)openGuideTopic:(nullable NSString *)topicId {
@@ -324,6 +622,36 @@
         [self.navigationController popToRootViewControllerAnimated:NO];
         [self.navigationController pushViewController:[[LogsViewController alloc] init] animated:YES];
     }
+}
+
+- (void)onTapGuide {
+    [self.navigationController pushViewController:[[GuideViewController alloc] initWithInitialTopicId:nil] animated:YES];
+}
+
+- (void)onTapLogs {
+    [self.navigationController pushViewController:[[LogsViewController alloc] init] animated:YES];
+}
+
+- (void)onTapBackups {
+    BackupManagerViewController *vc = [[BackupManagerViewController alloc] init];
+    __weak typeof(self) ws = self;
+    vc.onBackupsChanged = ^{
+        ToolsViewController *s = ws;
+        if (s) [s syncAllStateAndReload];
+    };
+    [self.navigationController pushViewController:vc animated:YES];
+}
+
+- (void)onTapNRIcon {
+    [self presentNRIconPickerFromView:_nrIconBtn ?: self.view];
+}
+
+- (void)onTapDonate {
+    [DonateViewController presentSheetFromViewController:self];
+}
+
+- (void)onTapLicense {
+    [self.navigationController pushViewController:[ToolsViewController makeLicenseViewController] animated:YES];
 }
 
 + (UIViewController *)makeLicenseViewController {
@@ -362,120 +690,6 @@
     return @"5GA";
 }
 
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 5; }
-
-- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    switch (section) {
-        case 0: return @"排查与诊断";
-        case 1: return @"备份与恢复";
-        case 2: return @"保护与日常开关";
-        case 3: return @"开发者调试";
-        default: return @"关于与支持";
-    }
-}
-
-- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    switch (section) {
-        case 0: return @"遇到掉 4G、无信号或想看详情时点这里。";
-        case 1: return @"换卡、回滚或旧版污染时使用。";
-        case 2: return @"按需开启 · 开关即时生效或按提示重启。";
-        case 3: return @"普通用户保持关闭即可。";
-        default: return nil;
-    }
-}
-
-- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    switch (section) {
-        case 0: return 3;
-        case 1: return 1;
-        case 2: return 3;
-        case 3: return 1;
-        default: return 2;
-    }
-}
-
-- (UITableViewCell *)makeBadgedRowWithIcon:(NSString *)sym
-                                     color:(UIColor *)tint
-                                     title:(NSString *)title
-                                  subtitle:(NSString *)subtitle
-                             subtitleColor:(nullable UIColor *)subColor
-                                  trailing:(nullable UIView *)trailing
-                                disclosure:(BOOL)disclosure {
-    UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
-    UIView *badge = SA_MakeIconBadge(sym, tint, 28.0, 7.0);
-
-    UILabel *tL = [[UILabel alloc] init];
-    tL.text = title;
-    tL.font = SA_DynamicFont(UIFontTextStyleBody, 15.5, UIFontWeightMedium);
-    tL.adjustsFontForContentSizeCategory = YES;
-    tL.textColor = CBNInk();
-    tL.numberOfLines = 1;
-    tL.lineBreakMode = NSLineBreakByTruncatingTail;
-
-    UILabel *sL = [[UILabel alloc] init];
-    sL.text = subtitle;
-    sL.font = SA_DynamicFont(UIFontTextStyleFootnote, 12.5, UIFontWeightRegular);
-    sL.adjustsFontForContentSizeCategory = YES;
-    sL.textColor = subColor ?: CBNSub();
-    sL.numberOfLines = 2;
-    sL.lineBreakMode = NSLineBreakByTruncatingTail;
-
-    UIStackView *textSt = [[UIStackView alloc] initWithArrangedSubviews:@[tL, sL]];
-    textSt.axis = UILayoutConstraintAxisVertical;
-    textSt.spacing = 2;
-    [textSt setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
-    [textSt setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
-
-    NSMutableArray<UIView *> *items = [NSMutableArray arrayWithObjects:badge, textSt, nil];
-    if (trailing) {
-        [trailing setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-        [trailing setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-        [items addObject:trailing];
-    }
-
-    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:items];
-    row.axis = UILayoutConstraintAxisHorizontal;
-    row.alignment = UIStackViewAlignmentCenter;
-    row.spacing = 12;
-    row.layoutMargins = UIEdgeInsetsMake(10, 14, 10, (disclosure ? 6 : 14));
-    row.layoutMarginsRelativeArrangement = YES;
-    row.translatesAutoresizingMaskIntoConstraints = NO;
-    [cell.contentView addSubview:row];
-    NSLayoutConstraint *minH = [row.heightAnchor constraintGreaterThanOrEqualToConstant:52];
-    minH.priority = 999;
-    [NSLayoutConstraint activateConstraints:@[
-        [row.topAnchor constraintEqualToAnchor:cell.contentView.topAnchor],
-        [row.bottomAnchor constraintEqualToAnchor:cell.contentView.bottomAnchor],
-        [row.leadingAnchor constraintEqualToAnchor:cell.contentView.leadingAnchor],
-        [row.trailingAnchor constraintEqualToAnchor:cell.contentView.trailingAnchor],
-        minH
-    ]];
-
-    cell.accessoryType = disclosure ? UITableViewCellAccessoryDisclosureIndicator : UITableViewCellAccessoryNone;
-    cell.selectionStyle = disclosure ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
-    cell.accessibilityLabel = subtitle.length ? [NSString stringWithFormat:@"%@，%@", title, subtitle] : title;
-    return cell;
-}
-
-- (UITableViewCell *)makeSwitchRowWithIcon:(NSString *)sym
-                                     color:(UIColor *)tint
-                                     title:(NSString *)title
-                                  subtitle:(NSString *)subtitle
-                                        on:(BOOL)on
-                                   enabled:(BOOL)enabled
-                                    action:(SEL)action
-                                    outRef:(UISwitch * __strong *)outRef {
-    UISwitch *sw = [[UISwitch alloc] init];
-    sw.onTintColor = tint;
-    sw.on = on;
-    sw.enabled = enabled;
-    sw.accessibilityLabel = title;
-    [sw addTarget:self action:action forControlEvents:UIControlEventValueChanged];
-    if (outRef) *outRef = sw;
-    UITableViewCell *cell = [self makeBadgedRowWithIcon:sym color:tint title:title subtitle:subtitle subtitleColor:nil trailing:sw disclosure:NO];
-    return cell;
-}
-
 - (UIMenu *)buildNRIconMenu {
     NSString *curIcon = [NSUserDefaults.standardUserDefaults stringForKey:@"nr_icon_pref"] ?: @"NRCA";
     NSArray *iconPairs = @[
@@ -501,195 +715,8 @@
     [NSUserDefaults.standardUserDefaults setObject:ival forKey:@"nr_icon_pref"];
     [NSUserDefaults.standardUserDefaults synchronize];
     SA_HapticSelect();
-    [self.tableView reloadData];
+    [self syncAllStateAndReload];
     if (self.onOptionsChanged) self.onOptionsChanged();
-}
-
-- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-    // Group 0: 排查与诊断
-    if (indexPath.section == 0) {
-        if (indexPath.row == 0) {
-            return [self makeBadgedRowWithIcon:@"book.closed.fill"
-                                         color:[UIColor systemIndigoColor]
-                                         title:@"问题指南"
-                                      subtitle:@"常见故障排查 · 机型说明 · 搜索"
-                                 subtitleColor:nil
-                                      trailing:nil
-                                    disclosure:YES];
-        }
-        if (indexPath.row == 1) {
-            return [self makeBadgedRowWithIcon:@"doc.text.magnifyingglass"
-                                         color:[UIColor systemPurpleColor]
-                                         title:@"运行日志与报告"
-                                      subtitle:@"摘要 / 报告 / 执行 / 异常"
-                                 subtitleColor:nil
-                                      trailing:nil
-                                    disclosure:YES];
-        }
-        UIView *trailing = nil;
-        if (_assetCheckBusy) {
-            UIActivityIndicatorView *sp = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
-            [sp startAnimating];
-            trailing = sp;
-        }
-        UITableViewCell *cell = [self makeBadgedRowWithIcon:@"checkmark.shield.fill"
-                                                      color:CBNGreen()
-                                                      title:@"素材完整性自检"
-                                                   subtitle:_lastAssetCheckSub
-                                              subtitleColor:_lastAssetCheckColor
-                                                   trailing:trailing
-                                                 disclosure:!_assetCheckBusy];
-        cell.selectionStyle = _assetCheckBusy ? UITableViewCellSelectionStyleNone : UITableViewCellSelectionStyleDefault;
-        return cell;
-    }
-
-    // Group 1: 备份与恢复
-    if (indexPath.section == 1) {
-        NSUInteger totalCnt = [_backupSummary[@"total"] unsignedIntegerValue];
-        NSUInteger manualCnt = [_backupSummary[@"manual"] unsignedIntegerValue];
-        NSString *latestAt = [_backupSummary[@"latestAt"] isKindOfClass:[NSString class]] ? _backupSummary[@"latestAt"] : @"";
-        NSString *sub = (totalCnt == 0)
-            ? @"支持直存文件与官方纯净底稿兜底"
-            : (latestAt.length
-                ? [NSString stringWithFormat:@"手动 %lu · 最近 %@ · 支持兜底还原", (unsigned long)manualCnt, latestAt]
-                : [NSString stringWithFormat:@"手动 %lu 份 · 支持校验与导出", (unsigned long)manualCnt]);
-        UIView *badge = (totalCnt > 0)
-            ? SA_MakeBadgePill([NSString stringWithFormat:@"%lu 份", (unsigned long)totalCnt], CBNBlue(), [CBNBlue() colorWithAlphaComponent:0.12], NULL)
-            : nil;
-        return [self makeBadgedRowWithIcon:@"clock.arrow.circlepath"
-                                     color:CBNBlue()
-                                     title:@"安全备份与恢复"
-                                  subtitle:sub
-                             subtitleColor:nil
-                                  trailing:badge
-                                disclosure:YES];
-    }
-
-    // Group 2: 保护与日常开关
-    if (indexPath.section == 2) {
-        if (indexPath.row == 0) {
-            BOOL readable = [_dirLockState[@"readable"] boolValue];
-            BOOL allLocked = [_dirLockState[@"allLocked"] boolValue];
-            NSInteger lc = [_dirLockState[@"lockedCount"] integerValue];
-            NSInteger tot = [_dirLockState[@"total"] integerValue];
-            NSString *dirSub = !readable
-                ? @"待授权读取 · 换卡/改卡贴前关"
-                : (allLocked
-                    ? [NSString stringWithFormat:@"%ld/%ld 已锁 · 换卡/改卡贴前关", (long)lc, (long)tot]
-                    : [NSString stringWithFormat:@"%ld/%ld 已锁 · 已解锁可换卡/改卡贴", (long)lc, (long)tot]);
-            return [self makeSwitchRowWithIcon:@"lock.shield.fill"
-                                         color:CBNGreen()
-                                         title:@"目录防回写锁"
-                                      subtitle:dirSub
-                                            on:allLocked
-                                       enabled:!_lockBusy
-                                        action:@selector(onToggleDirLock:)
-                                        outRef:&_dirLockSwitch];
-        }
-        if (indexPath.row == 1) {
-            return [self makeSwitchRowWithIcon:@"wifi"
-                                         color:CBNBlue()
-                                         title:@"连 Wi-Fi 保持 5G SA"
-                                      subtitle:@"实验 · 重新点「开启 5G/5GA」后生效"
-                                            on:[NSUserDefaults.standardUserDefaults boolForKey:@"sa_on_wifi_enabled"]
-                                       enabled:YES
-                                        action:@selector(onToggleWiFiSASetting:)
-                                        outRef:&_wifiSwitch];
-        }
-        UIButtonConfiguration *popCfg = [UIButtonConfiguration plainButtonConfiguration];
-        popCfg.title = [self currentNRIconLabel];
-        popCfg.baseForegroundColor = CBNBlue();
-        popCfg.image = [UIImage systemImageNamed:@"chevron.down" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:10 weight:UIFontWeightBold]];
-        popCfg.imagePlacement = NSDirectionalRectEdgeTrailing;
-        popCfg.imagePadding = 4.0;
-        popCfg.contentInsets = NSDirectionalEdgeInsetsMake(6, 10, 6, 4);
-        UIFont *pf = SA_DynamicFont(UIFontTextStyleSubheadline, 14.5, UIFontWeightSemibold);
-        popCfg.titleTextAttributesTransformer = ^NSDictionary<NSAttributedStringKey, id> *(NSDictionary<NSAttributedStringKey, id> *incoming) {
-            NSMutableDictionary *out = [incoming mutableCopy] ?: [NSMutableDictionary dictionary];
-            out[NSFontAttributeName] = pf;
-            return out;
-        };
-        UIButton *popBtn = [UIButton buttonWithConfiguration:popCfg primaryAction:nil];
-        popBtn.showsMenuAsPrimaryAction = YES;
-        popBtn.menu = [self buildNRIconMenu];
-        popBtn.accessibilityLabel = [NSString stringWithFormat:@"5G 状态栏图标，当前 %@", [self currentNRIconLabel]];
-        UITableViewCell *cell = [self makeBadgedRowWithIcon:@"antenna.radiowaves.left.and.right"
-                                                      color:[UIColor systemIndigoColor]
-                                                      title:@"5G 状态栏图标"
-                                                   subtitle:@"全局偏好 · 重新写入后生效"
-                                              subtitleColor:nil
-                                                   trailing:popBtn
-                                                 disclosure:NO];
-        cell.selectionStyle = UITableViewCellSelectionStyleDefault;
-        return cell;
-    }
-
-    // Group 3: 开发者调试
-    if (indexPath.section == 3) {
-        return [self makeSwitchRowWithIcon:@"terminal"
-                                     color:[UIColor systemOrangeColor]
-                                     title:@"USB 调试通道（task.json）"
-                                  subtitle:@"默认关 · 开启前需确认，仅排障临时使用"
-                                        on:[NSUserDefaults.standardUserDefaults boolForKey:@"usb_automation_enabled"]
-                                   enabled:YES
-                                    action:@selector(onToggleUsbSetting:)
-                                    outRef:&_usbSwitch];
-    }
-
-    // Group 4: 关于与支持
-    if (indexPath.row == 0) {
-        return [self makeBadgedRowWithIcon:@"cup.and.saucer.fill"
-                                     color:[UIColor systemOrangeColor]
-                                     title:@"赞赏支持"
-                                  subtitle:@"自愿请作者喝奶茶 · 支付宝 / 微信"
-                             subtitleColor:nil
-                                  trailing:nil
-                                disclosure:YES];
-    }
-    NSString *verSub = [NSString stringWithFormat:@"v%@ (build %@) · GPL-3.0-or-later · biglod",
-                        [StandaloneEngine appVersionShort], [StandaloneEngine appBuildString]];
-    return [self makeBadgedRowWithIcon:@"info.circle.fill"
-                                 color:CBNBlue()
-                                 title:@"开源协议与版权声明"
-                              subtitle:verSub
-                         subtitleColor:nil
-                              trailing:nil
-                            disclosure:YES];
-}
-
-- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
-    [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    if (indexPath.section == 0) {
-        if (indexPath.row == 0) {
-            [self.navigationController pushViewController:[[GuideViewController alloc] initWithInitialTopicId:nil] animated:YES];
-        } else if (indexPath.row == 1) {
-            [self.navigationController pushViewController:[[LogsViewController alloc] init] animated:YES];
-        } else {
-            [self onRunVerifyAssets];
-        }
-        return;
-    }
-    if (indexPath.section == 1) {
-        BackupManagerViewController *vc = [[BackupManagerViewController alloc] init];
-        __weak typeof(self) ws = self;
-        vc.onBackupsChanged = ^{
-            ToolsViewController *s = ws;
-            if (s) [s syncAllStateAndReload];
-        };
-        [self.navigationController pushViewController:vc animated:YES];
-        return;
-    }
-    if (indexPath.section == 2 && indexPath.row == 2) {
-        [self presentNRIconPickerFromView:[tableView cellForRowAtIndexPath:indexPath]];
-        return;
-    }
-    if (indexPath.section == 4) {
-        if (indexPath.row == 0) {
-            [DonateViewController presentSheetFromViewController:self];
-        } else {
-            [self.navigationController pushViewController:[ToolsViewController makeLicenseViewController] animated:YES];
-        }
-    }
 }
 
 - (void)showAlert:(NSString *)title msg:(NSString *)msg {
@@ -703,7 +730,7 @@
     _assetCheckBusy = YES;
     _lastAssetCheckSub = @"正在校验 35 份素材 / 41 项哈希…";
     _lastAssetCheckColor = CBNBlue();
-    [self.tableView reloadData];
+    [self syncAllStateAndReload];
     __weak typeof(self) ws = self;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         ToolsViewController *sBg = ws;
@@ -714,9 +741,9 @@
             if (!s) return;
             s->_assetCheckBusy = NO;
             BOOL ok = [res[@"ok"] boolValue];
-            s->_lastAssetCheckSub = ok ? @"✅ 上次通过 · 35 份素材 / 41 项校验完整" : @"⚠️ 检测到异常 · 点此重新校验";
+            s->_lastAssetCheckSub = ok ? @"上次通过 · 35 份素材 / 41 项校验完整" : @"检测到异常 · 点此重新校验";
             s->_lastAssetCheckColor = ok ? CBNGreen() : [UIColor systemRedColor];
-            [s.tableView reloadData];
+            [s syncAllStateAndReload];
             SA_HapticNotify(ok ? UINotificationFeedbackTypeSuccess : UINotificationFeedbackTypeError);
             [s showAlert:(ok ? @"内置素材完整（35 份 / 41 项）" : @"检测到素材异常")
                      msg:(res[@"summary"] ?: @"无结果")];
@@ -774,7 +801,7 @@
             if (!s) return;
             s->_lockBusy = NO;
             s->_dirLockState = latest;
-            [s.tableView reloadData];
+            [s syncAllStateAndReload];
             if (!ok) {
                 SA_HapticNotify(UINotificationFeedbackTypeError);
                 [s showAlert:(targetLocked ? @"锁定失败" : @"解锁失败") msg:(err.localizedDescription ?: @"未取得读写权限")];

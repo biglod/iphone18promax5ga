@@ -31,7 +31,7 @@ NS_ASSUME_NONNULL_BEGIN
 @end
 
 /// Tab 2「工具」页（收拢排障工具、备份与恢复、保护与日常开关、开发者调试、关于与支持）
-@interface ToolsViewController : UITableViewController
+@interface ToolsViewController : UIViewController
 @property (nonatomic, readonly) BOOL isOperationBusy;
 @property (nonatomic, copy, nullable) BOOL (^isHomeBusy)(void);
 @property (nonatomic, copy, nullable) void (^onOptionsChanged)(void);

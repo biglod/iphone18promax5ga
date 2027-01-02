@@ -37,7 +37,7 @@
 
     ViewController *homeVC = [[ViewController alloc] init];
     UINavigationController *homeNav = [[UINavigationController alloc] initWithRootViewController:homeVC];
-    homeNav.navigationBar.prefersLargeTitles = NO;
+    homeNav.navigationBar.prefersLargeTitles = YES;
     homeNav.navigationBar.tintColor = CBNBlue();
     UIImageSymbolConfiguration *tabReg = [UIImageSymbolConfiguration configurationWithWeight:UIImageSymbolWeightRegular];
     UIImageSymbolConfiguration *tabSel = [UIImageSymbolConfiguration configurationWithWeight:UIImageSymbolWeightSemibold];

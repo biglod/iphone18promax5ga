@@ -40,8 +40,8 @@ META_OUT="$(python3 - "$SRC/CBN5GTool/Info.plist" <<'PY'
 import os, plistlib, sys
 with open(sys.argv[1], "rb") as fp:
     pl = plistlib.load(fp)
-ver = os.environ.get("APP_VERSION") or str(pl.get("CFBundleShortVersionString", "1.5.1"))
-bld = os.environ.get("APP_BUILD") or str(pl.get("CFBundleVersion", "23"))
+ver = os.environ.get("APP_VERSION") or str(pl.get("CFBundleShortVersionString", "1.5.2"))
+bld = os.environ.get("APP_BUILD") or str(pl.get("CFBundleVersion", "24"))
 exe = str(pl.get("CFBundleExecutable", "CBN5GTool"))
 bid = str(pl.get("CFBundleIdentifier", "com.cbn5g.helper.orbitb7636514"))
 print(f"{ver}\n{bld}\n{exe}\n{bid}")
@@ -82,8 +82,17 @@ fi
 echo "=== Compiling App sources (ARC) ==="
 APP_OBJS=()
 for name in main CBNTrace AppDelegate UIHelpers SecondaryViewControllers ViewController StandaloneEngine StandaloneEngine+Diagnostics; do
-  echo "-> CBN5GTool/${name}.m"
-  "$LLVM" "${COMMON_FLAGS[@]}" -Werror=unused-property-ivar -fobjc-arc \
+  EXTRA_OPT=()
+  case "$name" in
+    UIHelpers|SecondaryViewControllers|ViewController)
+      EXTRA_OPT+=(-Oz)
+      echo "-> CBN5GTool/${name}.m (-Oz)"
+      ;;
+    *)
+      echo "-> CBN5GTool/${name}.m (-O2)"
+      ;;
+  esac
+  "$LLVM" "${COMMON_FLAGS[@]}" "${EXTRA_OPT[@]}" -Werror=unused-property-ivar -fobjc-arc \
     -c "$SRC/CBN5GTool/${name}.m" -o "$OBJ/${name}.o"
   APP_OBJS+=("$OBJ/${name}.o")
 done
@@ -104,12 +113,32 @@ PATH="$LLD_DIR:$PATH" "$LLVM" \
   -fuse-ld=lld -B"$LLD_DIR" \
   -Wl,-platform_version,ios,15.0,16.5 \
   -Wl,-dead_strip \
+  -Wl,-S \
   "${APP_OBJS[@]}" "${VENDOR_OBJS[@]}" \
   -framework UIKit -framework Foundation -framework CoreTelephony -framework Security \
   -lsqlite3 -lobjc -lSystem \
   -o "$APP/${APP_EXE}"
 
-chmod 0755 "$APP/${APP_EXE}"
+APP_BIN="$APP/${APP_EXE}"
+BIN_SIZE_BEFORE="$(wc -c < "$APP_BIN" | tr -d ' ')"
+LLVM_STRIP=""
+if command -v llvm-strip-17 >/dev/null 2>&1; then
+  LLVM_STRIP="$(command -v llvm-strip-17)"
+elif command -v llvm-strip >/dev/null 2>&1; then
+  LLVM_STRIP="$(command -v llvm-strip)"
+fi
+if [[ -n "$LLVM_STRIP" ]]; then
+  if "$LLVM_STRIP" -x "$APP_BIN" 2>/dev/null; then
+    BIN_SIZE_AFTER="$(wc -c < "$APP_BIN" | tr -d ' ')"
+    echo "Stripped local symbols ($LLVM_STRIP -x): ${BIN_SIZE_BEFORE} -> ${BIN_SIZE_AFTER} bytes (delta $((BIN_SIZE_AFTER - BIN_SIZE_BEFORE)) B)"
+  else
+    echo "$LLVM_STRIP -x unsupported for this Mach-O target; kept -Wl,-S output (${BIN_SIZE_BEFORE} bytes)"
+  fi
+else
+  echo "llvm-strip-17/llvm-strip not found; relying on -Wl,-S only (${BIN_SIZE_BEFORE} bytes)"
+fi
+
+chmod 0755 "$APP_BIN"
 
 python3 - "$SRC/CBN5GTool/Info.plist" "$APP/Info.plist" "$APP_EXE" "$APP_ID" "$APP_VERSION" "$APP_BUILD" <<'PY'
 import plistlib, sys
@@ -148,7 +177,7 @@ IPA_OUT="$BUILD/$IPA_NAME"
 IPA_SHA256="$(python3 - "$OUT" "$IPA_OUT" "$APP_EXE" <<'PY'
 import hashlib, os, sys, zipfile
 out_dir, out_ipa, exe_name = sys.argv[1:4]
-with zipfile.ZipFile(out_ipa, "w", zipfile.ZIP_DEFLATED) as zf:
+with zipfile.ZipFile(out_ipa, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
     for root, dirs, files in os.walk(os.path.join(out_dir, "Payload")):
         dirs.sort()
         for f in sorted(files):

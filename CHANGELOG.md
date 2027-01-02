@@ -2,6 +2,17 @@
 
 所有重要变更均记录于此。版本号遵循 `<CFBundleShortVersionString> (build <CFBundleVersion>)`。
 
+## [1.5.2] (build 24) - 2027-01-02
+
+全面精修界面与信息架构、消除主/副软链误报告警，并落地安全无损打包瘦身（零新增资源、零新增系统框架）。
+
+- **主/副软链状态机分级降噪**：拆分 `same` / `split_ready` / `split_mismatch` / `cross_carrier` / `one_side_missing`；双边均就绪且同运营商同模式时保持绿灯正常生效（弱提示「主副文件不同」），仅真实冲突/半开/跨网报橙色并给出明确原因，并复用到体检报告消除重复判定。
+- **方案 A 单页精修分组**：顶部合并机型/制式胶囊与 VoiceOver 标注，卡片副状态精简去重、主次按钮权重分层（实心蓝 / 轻量灰），接入 `UIRefreshControl` 与显式刷新暗示；高频「目录防回写锁」留驻主页，赞助商原版海报保持首屏可见并改 `ScaleAspectFit` 同心圆角。
+- **半屏模式选择 Sheet**：点击「开启 5G/5GA」升级为原生 `UISheetPresentationController` 半屏卡片选择（推荐项置顶，高危机型强选正常模式仍保留红字二次确认）。
+- **高级选项独立页**：新增 `AdvancedOptionsViewController`，集中收口「连 Wi-Fi 保持 5G SA」、全局「5G 状态栏图标」及默认关闭的「USB 调试通道（task.json）」。
+- **二级页全面精修与无障碍/内存优化**：移除 6 页常驻全屏 `UIBlurEffect` 与无限圆球动画、删除死代码 `MKRowCard`；补齐 `UIAccessibilityIsReduceTransparencyEnabled` 回退、Dynamic Type、≥44pt 热区与按压触觉反馈；日志页 4 层顶栏压为 2 层、指南页补搜索、赞赏页修同心圆角与自适应高度、备份页精简行高并加左滑导出/删除。
+- **安全无损打包瘦身**：UI 文件启用 `-Oz`（引擎与 `Vendor/WQAccess` 保持 `-O2`），新增安全符号剥离（macOS `xcrun strip -x`；Linux `ld64.lld -Wl,-S` 并按需检测 `llvm-strip-17`/`llvm-strip`），三处 ZIP 打包统一升级至 `compresslevel=9`。
+
 ## [1.5.1] (build 23) - 2026-12-31
 
 修复 `iPhone 18 Pro Max` 机型识别误伤，并开放全部机型自选「正常模式 / 兼容模式」（系统仅按硬件与基带特征给出推荐与风险提示）。

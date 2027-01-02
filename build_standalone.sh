@@ -44,8 +44,17 @@ echo "=== Compiling App sources (ARC) ==="
 APP_SRCS=(main CBNTrace AppDelegate UIHelpers SecondaryViewControllers ViewController StandaloneEngine StandaloneEngine+Diagnostics)
 APP_OBJS=()
 for name in "${APP_SRCS[@]}"; do
-  echo "-> $name.m"
-  "$LLVM" "${COMMON_FLAGS[@]}" -Werror=unused-property-ivar -fobjc-arc -c "$SRC/CBN5GTool/$name.m" -o "$OBJ/$name.o"
+  EXTRA_OPT=()
+  case "$name" in
+    UIHelpers|SecondaryViewControllers|ViewController)
+      EXTRA_OPT+=(-Oz)
+      echo "-> $name.m (-Oz)"
+      ;;
+    *)
+      echo "-> $name.m (-O2)"
+      ;;
+  esac
+  "$LLVM" "${COMMON_FLAGS[@]}" "${EXTRA_OPT[@]}" -Werror=unused-property-ivar -fobjc-arc -c "$SRC/CBN5GTool/$name.m" -o "$OBJ/$name.o"
   APP_OBJS+=("$OBJ/$name.o")
 done
 
@@ -64,6 +73,7 @@ echo "=== Linking arm64 Mach-O ==="
   -fuse-ld=lld -B"$LLD_DIR" \
   -Wl,-platform_version,ios,15.0,16.5 \
   -Wl,-dead_strip \
+  -Wl,-S \
   "${APP_OBJS[@]}" \
   "$OBJ/WQCore.o" "$OBJ/WQAccess.o" "$OBJ/WQHotdog.o" "$OBJ/WQLaunchServices.o" "$OBJ/WQLocalization.o" \
   -framework UIKit -framework Foundation -framework CoreTelephony -framework Security \
@@ -80,8 +90,8 @@ d["CFBundleExecutable"] = "CBN5GTool"
 d["CFBundleIdentifier"] = "com.cbn5g.helper.orbitb7636514"
 d["CFBundleDisplayName"] = "运营商5GA助手"
 d["CFBundleName"] = "运营商5GA助手"
-d["CFBundleShortVersionString"] = "1.5.1"
-d["CFBundleVersion"] = "23"
+d["CFBundleShortVersionString"] = "1.5.2"
+d["CFBundleVersion"] = "24"
 d["MinimumOSVersion"] = "15.0"
 d["DTPlatformName"] = "iphoneos"
 plistlib.dump(d, open(dst, "wb"), fmt=plistlib.FMT_XML)
@@ -102,11 +112,11 @@ for f in ("LICENSE", "NOTICE.txt", "STATEMENT.md"):
 print("Copied resources and legal notices:", len(copied), copied)
 PY
 
-IPA_OUT="$BUILD/运营商5GA助手_1.5.1_unsigned.ipa"
+IPA_OUT="$BUILD/运营商5GA助手_1.5.2_unsigned.ipa"
 python3 - "$OUT" "$IPA_OUT" <<'PY'
 import sys, zipfile, os, hashlib
 out_dir, out_ipa = sys.argv[1], sys.argv[2]
-with zipfile.ZipFile(out_ipa, "w", zipfile.ZIP_DEFLATED) as zf:
+with zipfile.ZipFile(out_ipa, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
     for r, ds, fs in os.walk(os.path.join(out_dir, "Payload")):
         for f in sorted(fs):
             full = os.path.join(r, f)
@@ -129,7 +139,7 @@ print(f"Mach-O: magic={hex(magic)} cputype={hex(cputype)} filetype={ftype} size=
 assert magic == 0xfeedfacf and cputype == 0x100000c
 pl = plistlib.load(open(os.path.join(app, "Info.plist"), "rb"))
 print("App version:", pl["CFBundleShortVersionString"], "build:", pl["CFBundleVersion"])
-assert pl["CFBundleShortVersionString"] == "1.5.1" and pl["CFBundleVersion"] == "23"
+assert pl["CFBundleShortVersionString"] == "1.5.2" and pl["CFBundleVersion"] == "24"
 for f in ["cmcc_pri.der.pri", "cmcc_sig_common.plist", "cmcc_sig_override.plist", "cmcc_official_base.plist",
           "unicom_pri.der.pri", "cuniq_bundle_carrier.plist", "cuniq_bundle_info.plist",
           "cuniq_bundle_root_override.plist", "cuniq_pri.der.pri", "cuniq_sig_common.plist",

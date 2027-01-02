@@ -21,13 +21,425 @@
 #import "CBNTrace.h"
 #import <objc/message.h>
 
+#pragma mark - 原生半屏模式选择 Sheet
+
+@implementation ModeSelectSheetController {
+    NSString *_headerTitle;
+    NSString *_badgeText;
+    UIColor *_badgeColor;
+    NSString *_summaryText;
+    NSString *_warningText;
+    NSArray<NSDictionary *> *_options;
+    void (^_onSelect)(NSString *modeKey);
+}
+
+- (instancetype)initWithTitle:(NSString *)title
+                    badgeText:(NSString *)badgeText
+                   badgeColor:(UIColor *)badgeColor
+                  summaryText:(NSString *)summaryText
+                  warningText:(nullable NSString *)warningText
+                      options:(NSArray<NSDictionary *> *)options
+                     onSelect:(void (^)(NSString *modeKey))onSelect {
+    self = [super init];
+    if (self) {
+        _headerTitle = title ?: @"选择开启模式";
+        _badgeText = badgeText ?: @"";
+        _badgeColor = badgeColor ?: CBNBlue();
+        _summaryText = summaryText ?: @"";
+        _warningText = warningText;
+        _options = options ?: @[];
+        _onSelect = [onSelect copy];
+    }
+    return self;
+}
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.view.backgroundColor = CBNBg();
+
+    UIScrollView *scroll = [[UIScrollView alloc] init];
+    scroll.backgroundColor = [UIColor clearColor];
+    scroll.alwaysBounceVertical = YES;
+    scroll.showsVerticalScrollIndicator = NO;
+    scroll.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:scroll];
+
+    UIStackView *stack = [[UIStackView alloc] init];
+    stack.axis = UILayoutConstraintAxisVertical;
+    stack.spacing = 12;
+    stack.translatesAutoresizingMaskIntoConstraints = NO;
+    [scroll addSubview:stack];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [scroll.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
+        [scroll.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+        [scroll.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [scroll.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [stack.topAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.topAnchor constant:20],
+        [stack.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor constant:-24],
+        [stack.leadingAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.leadingAnchor constant:16],
+        [stack.trailingAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.trailingAnchor constant:-16]
+    ]];
+
+    UILabel *titleL = [[UILabel alloc] init];
+    titleL.text = _headerTitle;
+    titleL.font = SA_DynamicFont(UIFontTextStyleTitle3, 20.0, UIFontWeightBold);
+    titleL.adjustsFontForContentSizeCategory = YES;
+    titleL.textColor = CBNInk();
+    titleL.numberOfLines = 0;
+    [stack addArrangedSubview:titleL];
+
+    if (_badgeText.length) {
+        UIView *pill = SA_MakeBadgePill(_badgeText, _badgeColor, [_badgeColor colorWithAlphaComponent:0.14], NULL);
+        UIStackView *pillRow = [[UIStackView alloc] initWithArrangedSubviews:@[pill, [UIView new]]];
+        pillRow.axis = UILayoutConstraintAxisHorizontal;
+        [stack addArrangedSubview:pillRow];
+    }
+
+    if (_warningText.length) {
+        SA_GlassCard *warnCard = [[SA_GlassCard alloc] initWithRadius:14.0 interactive:NO];
+        UILabel *wL = [[UILabel alloc] init];
+        wL.text = _warningText;
+        wL.font = SA_DynamicFont(UIFontTextStyleFootnote, 13.0, UIFontWeightMedium);
+        wL.adjustsFontForContentSizeCategory = YES;
+        wL.textColor = [UIColor systemOrangeColor];
+        wL.numberOfLines = 0;
+        wL.translatesAutoresizingMaskIntoConstraints = NO;
+        [warnCard.contentView addSubview:wL];
+        warnCard.contentView.backgroundColor = [[UIColor systemOrangeColor] colorWithAlphaComponent:0.10];
+        [NSLayoutConstraint activateConstraints:@[
+            [wL.topAnchor constraintEqualToAnchor:warnCard.contentView.topAnchor constant:10],
+            [wL.bottomAnchor constraintEqualToAnchor:warnCard.contentView.bottomAnchor constant:-10],
+            [wL.leadingAnchor constraintEqualToAnchor:warnCard.contentView.leadingAnchor constant:12],
+            [wL.trailingAnchor constraintEqualToAnchor:warnCard.contentView.trailingAnchor constant:-12]
+        ]];
+        [stack addArrangedSubview:warnCard];
+    }
+
+    if (_summaryText.length) {
+        UILabel *sumL = [[UILabel alloc] init];
+        sumL.text = _summaryText;
+        sumL.font = SA_DynamicFont(UIFontTextStyleFootnote, 13.0, UIFontWeightRegular);
+        sumL.adjustsFontForContentSizeCategory = YES;
+        sumL.textColor = CBNSub();
+        sumL.numberOfLines = 0;
+        [stack addArrangedSubview:sumL];
+    }
+
+    UIStackView *optList = [[UIStackView alloc] init];
+    optList.axis = UILayoutConstraintAxisVertical;
+    optList.spacing = 10;
+    for (NSUInteger i = 0; i < _options.count; i++) {
+        NSDictionary *opt = _options[i];
+        SA_GlassCard *card = [[SA_GlassCard alloc] initWithRadius:18.0 interactive:NO];
+        SA_PressableRow *btn = [[SA_PressableRow alloc] init];
+        btn.tag = (NSInteger)i;
+        btn.usesSubtleScale = YES;
+        btn.translatesAutoresizingMaskIntoConstraints = NO;
+        [btn addTarget:self action:@selector(onOptionTapped:) forControlEvents:UIControlEventTouchUpInside];
+
+        UIColor *accent = opt[@"accent"] ?: CBNBlue();
+        NSString *sym = opt[@"icon"] ?: @"bolt.fill";
+        UIView *iconBg = SA_MakeIconBadge(sym, accent, 32.0, 9.0);
+
+        NSString *optTitle = opt[@"title"] ?: @"";
+        NSString *optSub = opt[@"subtitle"] ?: @"";
+        NSString *tagTxt = opt[@"tag"] ?: @"";
+        UIColor *tagCol = opt[@"tagColor"] ?: accent;
+
+        UILabel *tL = [[UILabel alloc] init];
+        tL.text = optTitle;
+        tL.font = SA_DynamicFont(UIFontTextStyleHeadline, 16.0, UIFontWeightSemibold);
+        tL.adjustsFontForContentSizeCategory = YES;
+        tL.textColor = [opt[@"destructive"] boolValue] ? [UIColor systemRedColor] : CBNInk();
+        tL.numberOfLines = 0;
+        [tL setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+
+        UIStackView *titleRow = [[UIStackView alloc] initWithArrangedSubviews:@[tL]];
+        titleRow.axis = UILayoutConstraintAxisHorizontal;
+        titleRow.alignment = UIStackViewAlignmentCenter;
+        titleRow.spacing = 6;
+        if (tagTxt.length) {
+            UIView *tagPill = SA_MakeBadgePill(tagTxt, tagCol, [tagCol colorWithAlphaComponent:0.15], NULL);
+            [titleRow addArrangedSubview:tagPill];
+        }
+        [titleRow addArrangedSubview:[UIView new]];
+
+        UILabel *sL = [[UILabel alloc] init];
+        sL.text = optSub;
+        sL.font = SA_DynamicFont(UIFontTextStyleFootnote, 13.0, UIFontWeightRegular);
+        sL.adjustsFontForContentSizeCategory = YES;
+        sL.textColor = CBNSub();
+        sL.numberOfLines = 0;
+
+        UIStackView *textSt = [[UIStackView alloc] initWithArrangedSubviews:@[titleRow, sL]];
+        textSt.axis = UILayoutConstraintAxisVertical;
+        textSt.spacing = 4;
+        [textSt setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+
+        UIImageSymbolConfiguration *chCfg = [UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIFontWeightSemibold];
+        UIImageView *arrow = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right" withConfiguration:chCfg]];
+        arrow.tintColor = [UIColor tertiaryLabelColor];
+        arrow.translatesAutoresizingMaskIntoConstraints = NO;
+        [arrow.widthAnchor constraintEqualToConstant:11].active = YES;
+        [arrow setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+        [arrow setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+
+        UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[iconBg, textSt, arrow]];
+        row.axis = UILayoutConstraintAxisHorizontal;
+        row.alignment = UIStackViewAlignmentCenter;
+        row.spacing = 12;
+        row.layoutMargins = UIEdgeInsetsMake(14, 14, 14, 14);
+        row.layoutMarginsRelativeArrangement = YES;
+        row.translatesAutoresizingMaskIntoConstraints = NO;
+        [btn.contentView addSubview:row];
+        [card.contentView addSubview:btn];
+        [NSLayoutConstraint activateConstraints:@[
+            [btn.topAnchor constraintEqualToAnchor:card.contentView.topAnchor],
+            [btn.bottomAnchor constraintEqualToAnchor:card.contentView.bottomAnchor],
+            [btn.leadingAnchor constraintEqualToAnchor:card.contentView.leadingAnchor],
+            [btn.trailingAnchor constraintEqualToAnchor:card.contentView.trailingAnchor],
+            [row.topAnchor constraintEqualToAnchor:btn.contentView.topAnchor],
+            [row.bottomAnchor constraintEqualToAnchor:btn.contentView.bottomAnchor],
+            [row.leadingAnchor constraintEqualToAnchor:btn.contentView.leadingAnchor],
+            [row.trailingAnchor constraintEqualToAnchor:btn.contentView.trailingAnchor],
+            [btn.heightAnchor constraintGreaterThanOrEqualToConstant:60]
+        ]];
+        btn.accessibilityLabel = tagTxt.length
+            ? [NSString stringWithFormat:@"%@，%@，%@", optTitle, tagTxt, optSub]
+            : [NSString stringWithFormat:@"%@，%@", optTitle, optSub];
+        [optList addArrangedSubview:card];
+    }
+    [stack addArrangedSubview:optList];
+
+    UILabel *foot = [[UILabel alloc] init];
+    foot.text = @"写入前自动保存备份；完成后请【手动关机等屏幕全黑约 10 秒再开机】生效。";
+    foot.font = SA_DynamicFont(UIFontTextStyleCaption1, 12.0, UIFontWeightRegular);
+    foot.adjustsFontForContentSizeCategory = YES;
+    foot.textColor = [UIColor tertiaryLabelColor];
+    foot.textAlignment = NSTextAlignmentCenter;
+    foot.numberOfLines = 0;
+    [stack addArrangedSubview:foot];
+
+    UIButton *cancelBtn = MKSecondaryBtn(@"取消", nil, 16.0);
+    [cancelBtn.heightAnchor constraintEqualToConstant:48].active = YES;
+    [cancelBtn addTarget:self action:@selector(onCancelSheet) forControlEvents:UIControlEventTouchUpInside];
+    [stack addArrangedSubview:cancelBtn];
+}
+
+- (void)onOptionTapped:(UIControl *)sender {
+    NSInteger idx = sender.tag;
+    if (idx < 0 || idx >= (NSInteger)_options.count) return;
+    NSString *key = _options[idx][@"key"] ?: @"auto";
+    void (^cb)(NSString *) = _onSelect;
+    SA_HapticSelect();
+    [self dismissViewControllerAnimated:YES completion:^{
+        if (cb) cb(key);
+    }];
+}
+
+- (void)onCancelSheet {
+    [self dismissViewControllerAnimated:YES completion:nil];
+}
+
+@end
+
+#pragma mark - 全局高级选项页
+
+@implementation AdvancedOptionsViewController {
+    UISwitch *_wifiSwitch;
+    UISwitch *_usbSwitch;
+}
+
+- (instancetype)init {
+    self = [super initWithStyle:UITableViewStyleInsetGrouped];
+    if (self) {
+        self.title = @"高级选项";
+    }
+    return self;
+}
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.view.backgroundColor = CBNBg();
+    self.tableView.backgroundColor = CBNBg();
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
+    self.tableView.rowHeight = UITableViewAutomaticDimension;
+    self.tableView.estimatedRowHeight = 60;
+}
+
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    [self.tableView reloadData];
+}
+
+- (NSString *)currentNRIconLabel {
+    NSString *curIcon = [NSUserDefaults.standardUserDefaults stringForKey:@"nr_icon_pref"] ?: @"NRCA";
+    if ([curIcon isEqualToString:@"NRPlus"]) return @"5G+";
+    if ([curIcon isEqualToString:@"NRUC"]) return @"5G UC";
+    if ([curIcon isEqualToString:@"NRUWB"]) return @"5G UW";
+    return @"5GA";
+}
+
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 2; }
+
+- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
+    return (section == 0) ? @"蜂窝与外观（全局）" : @"开发者与调试";
+}
+
+- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
+    if (section == 0) return @"以上设置同时作用于双卡；变更后需回主页重新点「开启 5G/5GA」并手动关机再开机生效。";
+    return @"USB 调试通道默认关闭；开启后允许数据线或「文件」向 task.json 投递指令，仅建议排障时临时开启。";
+}
+
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    return (section == 0) ? 2 : 1;
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    if (indexPath.section == 0 && indexPath.row == 0) {
+        return [self makeSwitchCellWithIcon:@"wifi"
+                                      color:CBNBlue()
+                                      title:@"连 Wi-Fi 保持 5G SA"
+                                   subtitle:@"实验 · 港澳漫游模式默认开启"
+                                         on:[NSUserDefaults.standardUserDefaults boolForKey:@"sa_on_wifi_enabled"]
+                                     action:@selector(onToggleWiFiSASetting:)
+                                     outRef:&_wifiSwitch];
+    }
+    if (indexPath.section == 0 && indexPath.row == 1) {
+        UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
+        UIListContentConfiguration *cfg = [UIListContentConfiguration valueCellConfiguration];
+        cfg.image = [UIImage systemImageNamed:@"antenna.radiowaves.left.and.right"
+                             withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIFontWeightSemibold]];
+        cfg.imageProperties.tintColor = [UIColor systemIndigoColor];
+        cfg.imageProperties.reservedLayoutSize = CGSizeMake(24, 24);
+        cfg.text = @"5G 状态栏图标";
+        cfg.textProperties.font = SA_DynamicFont(UIFontTextStyleBody, 16.0, UIFontWeightRegular);
+        cfg.textProperties.color = CBNInk();
+        cfg.secondaryText = [self currentNRIconLabel];
+        cfg.secondaryTextProperties.font = SA_DynamicFont(UIFontTextStyleSubheadline, 15.0, UIFontWeightRegular);
+        cfg.secondaryTextProperties.color = CBNSub();
+        cell.contentConfiguration = cfg;
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        return cell;
+    }
+    return [self makeSwitchCellWithIcon:@"terminal"
+                                  color:[UIColor systemOrangeColor]
+                                  title:@"USB 调试通道（task.json）"
+                               subtitle:@"默认关闭 · 开启后允许数据线写入指令"
+                                     on:[NSUserDefaults.standardUserDefaults boolForKey:@"usb_automation_enabled"]
+                                 action:@selector(onToggleUsbSetting:)
+                                 outRef:&_usbSwitch];
+}
+
+- (UITableViewCell *)makeSwitchCellWithIcon:(NSString *)sym
+                                      color:(UIColor *)tint
+                                      title:(NSString *)title
+                                   subtitle:(NSString *)subtitle
+                                         on:(BOOL)on
+                                     action:(SEL)action
+                                     outRef:(UISwitch * __strong *)outRef {
+    UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
+    cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    UIListContentConfiguration *cfg = [UIListContentConfiguration subtitleCellConfiguration];
+    cfg.image = [UIImage systemImageNamed:sym
+                         withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIFontWeightSemibold]];
+    cfg.imageProperties.tintColor = tint;
+    cfg.imageProperties.reservedLayoutSize = CGSizeMake(24, 24);
+    cfg.text = title;
+    cfg.textProperties.font = SA_DynamicFont(UIFontTextStyleBody, 16.0, UIFontWeightRegular);
+    cfg.textProperties.color = CBNInk();
+    cfg.secondaryText = subtitle;
+    cfg.secondaryTextProperties.font = SA_DynamicFont(UIFontTextStyleFootnote, 12.5, UIFontWeightRegular);
+    cfg.secondaryTextProperties.color = CBNSub();
+    cfg.secondaryTextProperties.numberOfLines = 2;
+    cell.contentConfiguration = cfg;
+
+    UISwitch *sw = [[UISwitch alloc] init];
+    sw.onTintColor = tint;
+    sw.on = on;
+    sw.accessibilityLabel = title;
+    [sw addTarget:self action:action forControlEvents:UIControlEventValueChanged];
+    cell.accessoryView = sw;
+    if (outRef) *outRef = sw;
+    return cell;
+}
+
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
+    [tableView deselectRowAtIndexPath:indexPath animated:YES];
+    if (indexPath.section == 0 && indexPath.row == 1) {
+        [self presentNRIconPickerFromView:[tableView cellForRowAtIndexPath:indexPath]];
+    }
+}
+
+- (void)presentNRIconPickerFromView:(UIView *)anchor {
+    NSString *curIcon = [NSUserDefaults.standardUserDefaults stringForKey:@"nr_icon_pref"] ?: @"NRCA";
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"5G 状态栏图标（全局）"
+                                                                  message:@"同时作用于两张卡；重新点「开启 5G/5GA」并关机重启后生效。"
+                                                           preferredStyle:UIAlertControllerStyleActionSheet];
+    NSArray *iconPairs = @[
+        @[@"5GA（Singtel 默认 5G+）", @"NRCA"],
+        @[@"5G+", @"NRPlus"],
+        @[@"5G UC", @"NRUC"],
+        @[@"5G UW", @"NRUWB"]
+    ];
+    __weak typeof(self) ws = self;
+    for (NSArray *pair in iconPairs) {
+        NSString *ititle = pair[0], *ival = pair[1];
+        NSString *label = [curIcon isEqualToString:ival] ? [NSString stringWithFormat:@"✓ %@", ititle] : ititle;
+        [sheet addAction:[UIAlertAction actionWithTitle:label style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
+            [NSUserDefaults.standardUserDefaults setObject:ival forKey:@"nr_icon_pref"];
+            SA_HapticSelect();
+            AdvancedOptionsViewController *s = ws;
+            if (!s) return;
+            [s.tableView reloadData];
+            if (s.onOptionsChanged) s.onOptionsChanged();
+        }]];
+    }
+    [sheet addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    sheet.popoverPresentationController.sourceView = anchor ?: self.view;
+    sheet.popoverPresentationController.sourceRect = anchor ? anchor.bounds : self.view.bounds;
+    [self presentViewController:sheet animated:YES completion:nil];
+}
+
+- (void)onToggleWiFiSASetting:(UISwitch *)sender {
+    [NSUserDefaults.standardUserDefaults setBool:sender.isOn forKey:@"sa_on_wifi_enabled"];
+    SA_HapticSelect();
+    if (self.onOptionsChanged) self.onOptionsChanged();
+}
+
+- (void)onToggleUsbSetting:(UISwitch *)sender {
+    if (!sender.isOn) {
+        [NSUserDefaults.standardUserDefaults setBool:NO forKey:@"usb_automation_enabled"];
+        [[StandaloneEngine sharedEngine] pauseUsbPolling];
+        SA_HapticSelect();
+        return;
+    }
+    [sender setOn:NO animated:NO];
+    __weak typeof(self) ws = self;
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"开启 USB 调试通道？"
+                                                              message:@"开启后，任何可访问「文件」或数据线共享目录（Documents）的工具向 task.json 写入指令时，本 App 在前台会自动执行诊断、开启或恢复等操作。\n\n仅建议调试时临时开启，用完请及时关闭。"
+                                                       preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"确认开启" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _) {
+        AdvancedOptionsViewController *s = ws;
+        if (!s) return;
+        [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"usb_automation_enabled"];
+        [s->_usbSwitch setOn:YES animated:YES];
+        SA_HapticSelect();
+        [[StandaloneEngine sharedEngine] startUsbPolling];
+    }]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+
+@end
+
 #pragma mark - 文本详情页（问题指南 / 开源协议与版权声明）
 
 @implementation TextDetailViewController {
     NSString *_contentText;
     NSString *_actionTitle;
     void (^_actionHandler)(UIViewController *vc);
-    SA_AmbientBackdropView *_backdrop;
 }
 
 - (instancetype)initWithTitle:(NSString *)title reportText:(NSString *)reportText {
@@ -50,16 +462,16 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.view.backgroundColor = [UIColor clearColor];
-    _backdrop = SA_InstallAmbientBackdrop(self.view);
+    self.view.backgroundColor = CBNBg();
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAction target:self action:@selector(onShare)];
 
     UITextView *tv = [[UITextView alloc] init];
     tv.editable = NO;
     tv.alwaysBounceVertical = YES;
-    tv.backgroundColor = [UIColor clearColor];
-    tv.textContainerInset = UIEdgeInsetsMake(18, 18, (_actionTitle.length ? 88 : 32), 18);
+    tv.backgroundColor = CBNBg();
+    tv.adjustsFontForContentSizeCategory = YES;
+    tv.textContainerInset = UIEdgeInsetsMake(18, 18, (_actionTitle.length ? 96 : 32), 18);
     tv.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:tv];
     [NSLayoutConstraint activateConstraints:@[
@@ -71,29 +483,57 @@
     [self setContentScrollView:tv forEdge:NSDirectionalRectEdgeAll];
 
     if (_actionTitle.length && _actionHandler) {
+        // 底部独立材质托底栏 + 分割线，避免滚动正文穿透按钮视觉杂乱
+        UIView *bar = [[UIView alloc] init];
+        bar.translatesAutoresizingMaskIntoConstraints = NO;
+        if (SA_ReduceTransparency()) {
+            bar.backgroundColor = CBNBg();
+        } else {
+            bar.backgroundColor = [UIColor clearColor];
+            UIVisualEffectView *bgFx = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterial]];
+            bgFx.translatesAutoresizingMaskIntoConstraints = NO;
+            [bar addSubview:bgFx];
+            [NSLayoutConstraint activateConstraints:@[
+                [bgFx.topAnchor constraintEqualToAnchor:bar.topAnchor],
+                [bgFx.bottomAnchor constraintEqualToAnchor:bar.bottomAnchor],
+                [bgFx.leadingAnchor constraintEqualToAnchor:bar.leadingAnchor],
+                [bgFx.trailingAnchor constraintEqualToAnchor:bar.trailingAnchor]
+            ]];
+        }
+        UIView *sep = SA_MakeHairlineSeparator(0);
         UIButton *actBtn = MKCfgBtn(_actionTitle, @"arrow.right.circle.fill", YES, CBNBlue(), [UIColor whiteColor], 16);
-        [actBtn.heightAnchor constraintEqualToConstant:48].active = YES;
+        [actBtn.heightAnchor constraintEqualToConstant:50].active = YES;
         [actBtn addTarget:self action:@selector(onBottomAction) forControlEvents:UIControlEventTouchUpInside];
-        [self.view addSubview:actBtn];
+
+        [bar addSubview:sep];
+        [bar addSubview:actBtn];
+        [self.view addSubview:bar];
         [NSLayoutConstraint activateConstraints:@[
-            [actBtn.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:20],
-            [actBtn.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-20],
-            [actBtn.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-14]
+            [bar.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+            [bar.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+            [bar.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+            [sep.topAnchor constraintEqualToAnchor:bar.topAnchor],
+            [sep.leadingAnchor constraintEqualToAnchor:bar.leadingAnchor],
+            [sep.trailingAnchor constraintEqualToAnchor:bar.trailingAnchor],
+            [actBtn.topAnchor constraintEqualToAnchor:bar.topAnchor constant:10],
+            [actBtn.leadingAnchor constraintEqualToAnchor:bar.leadingAnchor constant:20],
+            [actBtn.trailingAnchor constraintEqualToAnchor:bar.trailingAnchor constant:-20],
+            [actBtn.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-10]
         ]];
     }
 
     NSMutableAttributedString *attr = [[NSMutableAttributedString alloc] init];
-    UIFont *titleF = [UIFont systemFontOfSize:18 weight:UIFontWeightBold];
-    UIFont *headF  = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
-    UIFont *bodyF  = [UIFont systemFontOfSize:15 weight:UIFontWeightRegular];
+    UIFont *titleF = SA_DynamicFont(UIFontTextStyleTitle3, 19.0, UIFontWeightBold);
+    UIFont *headF  = SA_DynamicFont(UIFontTextStyleHeadline, 16.0, UIFontWeightSemibold);
+    UIFont *bodyF  = SA_DynamicFont(UIFontTextStyleBody, 15.0, UIFontWeightRegular);
     for (NSString *line in [_contentText componentsSeparatedByString:@"\n"]) {
         NSMutableParagraphStyle *ps = [NSMutableParagraphStyle new];
-        ps.lineSpacing = 4;
+        ps.lineSpacing = 5;
         if ([line hasPrefix:@"# "]) {
-            ps.paragraphSpacing = 8;
+            ps.paragraphSpacing = 10;
             [attr appendAttributedString:[[NSAttributedString alloc] initWithString:[NSString stringWithFormat:@"%@\n", [line substringFromIndex:2]] attributes:@{NSFontAttributeName: titleF, NSForegroundColorAttributeName: CBNInk(), NSParagraphStyleAttributeName: ps}]];
         } else if ([line hasPrefix:@"## "]) {
-            ps.paragraphSpacingBefore = 10;
+            ps.paragraphSpacingBefore = 12;
             ps.paragraphSpacing = 4;
             [attr appendAttributedString:[[NSAttributedString alloc] initWithString:[NSString stringWithFormat:@"%@\n", [line substringFromIndex:3]] attributes:@{NSFontAttributeName: headF, NSForegroundColorAttributeName: CBNBlue(), NSParagraphStyleAttributeName: ps}]];
         } else {
@@ -102,16 +542,6 @@
         }
     }
     tv.attributedText = attr;
-}
-
-- (void)viewDidAppear:(BOOL)animated {
-    [super viewDidAppear:animated];
-    [_backdrop startAmbientMotion];
-}
-
-- (void)viewWillDisappear:(BOOL)animated {
-    [super viewWillDisappear:animated];
-    [_backdrop stopAmbientMotion];
 }
 
 - (void)onShare {
@@ -126,13 +556,14 @@
 
 @end
 
-#pragma mark - 分类问题指南（按症状直达 + 快捷操作按钮）
+#pragma mark - 分类问题指南（搜索 + 统一语义图标 + 快捷操作按钮）
 
 @implementation GuideViewController {
     NSString *_initialTopicId;
     BOOL _didAutoOpen;
     NSArray<NSDictionary *> *_sections;
-    SA_AmbientBackdropView *_backdrop;
+    NSArray<NSDictionary *> *_filteredSections;
+    UISearchController *_searchController;
 }
 
 - (instancetype)initWithInitialTopicId:(nullable NSString *)topicId {
@@ -146,17 +577,19 @@
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.view.backgroundColor = [UIColor clearColor];
-    self.tableView.backgroundColor = [UIColor clearColor];
-    _backdrop = SA_MakeAmbientBackdropView();
-    self.tableView.backgroundView = _backdrop;
-    self.tableView.separatorColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *tc) {
-        BOOL dark = (tc.userInterfaceStyle == UIUserInterfaceStyleDark);
-        return dark ? [UIColor colorWithWhite:1.0 alpha:0.14] : [UIColor colorWithWhite:0.0 alpha:0.08];
-    }];
+    self.view.backgroundColor = CBNBg();
+    self.tableView.backgroundColor = CBNBg();
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     self.tableView.rowHeight = UITableViewAutomaticDimension;
-    self.tableView.estimatedRowHeight = 62;
+    self.tableView.estimatedRowHeight = 66;
+
+    _searchController = [[UISearchController alloc] initWithSearchResultsController:nil];
+    _searchController.searchResultsUpdater = self;
+    _searchController.obscuresBackgroundDuringPresentation = NO;
+    _searchController.searchBar.placeholder = @"搜索症状、机型或操作（如 无服务 / 电话）";
+    self.navigationItem.searchController = _searchController;
+    self.navigationItem.hidesSearchBarWhenScrolling = NO;
+    self.definesPresentationContext = YES;
 
     NSDictionary *compat = [[StandaloneEngine sharedEngine] deviceCompatibilityInfo];
     NSString *curModelLine = [NSString stringWithFormat:@"当前设备：%@（%@）\n当前模式：%@",
@@ -176,7 +609,7 @@
                     @"color": CBNBlue(),
                     @"actionTitle": @"前往运行日志排查",
                     @"actionKind": @"logs",
-                    @"body": @"# 刷完没生效 / 掉 4G / 无 5GA\n\n## 1. 必须手动关机再开机\n长按电源键 + 音量键滑动关机，等屏幕全黑约 10 秒再开机。只开关飞行模式不会重读 PRI。\n\n## 2. 检查蜂窝选项\n请从主屏幕手动打开「设置 → 蜂窝网络 → 对应 SIM → 蜂窝数据选项（语音与数据）」，选「启用 5G」或「自动 5G」，等待 1～2 分钟注册网络。\n\n## 3. 分开看「配置状态」与「蜂窝制式」\n主页上方「当前蜂窝制式」显示的是 iOS 系统实时报告的制式（4G LTE / 5G NSA / 5G NR），不代表物理卡槽序号；即使写入完成或显示 5G NR，是否显示 5GA 仍取决于当地基站是否开通 3CC / 5G-A（如 n41 / n79 多载波聚合）。"
+                    @"body": @"# 刷完没生效 / 掉 4G / 无 5GA\n\n## 1. 必须手动关机再开机\n长按电源键 + 音量键滑动关机，等屏幕全黑约 10 秒再开机。只开关飞行模式不会重读 PRI。\n\n## 2. 检查蜂窝选项\n请从主屏幕手动打开「设置 → 蜂窝网络 → 对应 SIM → 蜂窝数据选项（语音与数据）」，选「启用 5G」或「自动 5G」，等待 1～2 分钟注册网络。\n\n## 3. 分开看「配置状态」与「蜂窝制式」\n主页上方显示的是 iOS 系统实时报告的制式（4G LTE / 5G NSA / 5G NR），不代表物理卡槽序号；即使写入完成或显示 5G NR，是否显示 5GA 仍取决于当地基站是否开通 3CC / 5G-A（如 n41 / n79 多载波聚合）。"
                 },
                 @{
                     @"id": @"no_service",
@@ -186,7 +619,7 @@
                     @"color": [UIColor systemOrangeColor],
                     @"actionTitle": @"前往运行日志排查",
                     @"actionKind": @"logs",
-                    @"body": @"# 某张卡突然「无服务」\n\n## 排查顺序\n• 第一步：请从主屏幕手动打开「设置 → 蜂窝网络 → 对应号码」，关闭再打开「启用此号码」。\n• 第二步：进入「SIM 卡应用程序（卡贴菜单）」点一次「重启 SIM 卡」，等待 10～20 秒。\n• 第三步：仍无服务，回本 App 主页点对应卡片「恢复配置」，关机等屏幕全黑约 10 秒再开机，等待 1～2 分钟注册网络。"
+                    @"body": @"# 某张卡突然「无服务」\n\n## 排查顺序\n• 第一步：请从主屏幕手动打开「设置 → 蜂窝网络 → 对应号码」，关闭再打开「启用此号码」。\n• 第二步：进入「SIM 卡应用程序（卡贴菜单）」点一次「重启 SIM 卡」，等待 10～20 秒。\n• 第三步：仍无服务，回本 App 主页点对应卡片「恢复」，关机等屏幕全黑约 10 秒再开机，等待 1～2 分钟注册网络。"
                 },
                 @{
                     @"id": @"no_call",
@@ -196,7 +629,7 @@
                     @"color": [UIColor systemRedColor],
                     @"actionTitle": @"",
                     @"actionKind": @"",
-                    @"body": @"# 能上网但打不了电话\n\n## 原因\n上网与通话走不同通道，通话需要注册 IMS 语音网，归属域与号码 PLMN 绑定。\n\n## 解决办法\n• 默认自动适配号码归属域（请先保持「自动」模式重新写入并关机等屏幕全黑约 10 秒再开机）。\n• 仍打不了：点卡片右上角「更改」→「PLMN 归属域」，选对应号段（联通 46001/46009，移动 46000/46002/46004/46007/46008，电信 46011/46003/46005），重刷并关机重启测试。\n• 同时确认号码已开通 VoLTE 高清通话业务。"
+                    @"body": @"# 能上网但打不了电话\n\n## 原因\n上网与通话走不同通道，通话需要注册 IMS 语音网，归属域与号码 PLMN 绑定。\n\n## 解决办法\n• 默认自动适配号码归属域（请先保持「自动」模式重新写入并关机等屏幕全黑约 10 秒再开机）。\n• 仍打不了：点卡片右上角「配置」→「PLMN 归属域」，选对应号段（联通 46001/46009，移动 46000/46002/46004/46007/46008，电信 46011/46003/46005），重刷并关机重启测试。\n• 同时确认号码已开通 VoLTE 高清通话业务。"
                 },
                 @{
                     @"id": @"dual_sim",
@@ -219,7 +652,7 @@
                     @"sub": @"重签不影响已生效配置，可一键自检",
                     @"icon": @"checkmark.shield.fill",
                     @"color": CBNGreen(),
-                    @"actionTitle": @"一键运行 41 项素材自检",
+                    @"actionTitle": @"一键运行 35 份素材 / 41 项校验",
                     @"actionKind": @"verify_assets",
                     @"body": @"# 签名到期 / 素材异常 / 哈希报错\n\n## 1. 签名到期会掉 5GA 吗？\n不会。配置已写入系统目录并锁定，App 7 天到期打不开也不影响 5G/5GA。需要重新写入或恢复时，用同一 Bundle ID 覆盖重签安装即可（原备份不丢）。\n\n## 2. 提示素材校验失败或哈希不一致\n通常是下载/转存/签名工具丢包或第三方二改包导致。请从官方 GitHub Release 重新下载未签名包并核对 SHA-256，换常用工具（爱思 / AltStore / SideStore / Sideloadly）自签覆盖。"
                 },
@@ -231,7 +664,7 @@
                     @"color": [UIColor systemIndigoColor],
                     @"actionTitle": @"",
                     @"actionKind": @"",
-                    @"body": @"# 卡贴菜单改不动配置\n\n## 原因\n开启 5G/5GA 后会给运营商目录加防回写锁（0555 + uchg），防止系统后台把 5GA 参数覆盖。\n\n## 操作顺序\n需要进卡贴菜单切换运营商或换卡（含 eSIM）时，先回本 App 主页关闭「目录防回写锁」开关（自动解锁为 0755，不会删除已写配置），操作完再重新开启即可；如需彻底回退，再对那张卡点「恢复配置」。"
+                    @"body": @"# 卡贴菜单改不动配置\n\n## 原因\n开启 5G/5GA 后会给运营商目录加防回写锁（0555 + uchg），防止系统后台把 5GA 参数覆盖。\n\n## 操作顺序\n需要进卡贴菜单切换运营商或换卡（含 eSIM）时，先回本 App 主页关闭「目录防回写锁」开关（自动解锁为 0755，不会删除已写配置），操作完再重新开启即可；如需彻底回退，再对那张卡点「恢复」。"
                 }
             ]
         },
@@ -246,7 +679,7 @@
                     @"color": CBNBlue(),
                     @"actionTitle": @"前往运行日志生成摘要",
                     @"actionKind": @"logs",
-                    @"body": [NSString stringWithFormat:@"# 支持机型与推荐模式说明\n\n%@\n\n现已开放全部机型在点「开启 5G/5GA」弹窗内自选「正常模式」或「兼容模式」，系统只按硬件与基带特征给出推荐与风险提示：\n\n## 1. 推荐正常模式（X80 完整）\n• iPhone 17（18,3）、17 Pro（18,1）、17 Pro Max（18,2）、美版 iPhone 18 Pro Max（19,3，A3473）\n• 写入对应官方 PRI（大陆 6.2.162 / CUniq HK 0.1.161 / Singtel 6.2.161）及各版本官方 Overlay。若某张卡检测到非常规 PRI/板号，会自动改推兼容模式，仍可自选正常模式。\n\n## 2. 推荐兼容模式（老高通 / 非常规 PRI）\n• iPhone 14/14 Plus（14,7/14,8）、14 Pro/PM（15,2/15,3）、15/15 Plus（15,4/15,5）、15 Pro/PM（16,1/16,2）、16/Plus/Pro/PM（17,1..17,4）\n• 兼容模式保留原生 DerPri 与软链，仅开启 5G / SA / VoNR / NRCA；也可自选正常模式（同 v1.4.5）。\n\n## 3. 高危机型（推荐兼容模式，强行正常模式需二次确认）\n• iPhone 16e（17,5 C1）、iPhone Air（18,4 C1X）、iPhone 18 Pro（19,2 C2）、非美版 iPhone 18 Pro Max（19,7 C2）、iPhone 13 及更早与未核验机型。\n• 对非高通基带强行写入 X80 PRI 极可能导致无服务，请务必先留好备份。", curModelLine]
+                    @"body": [NSString stringWithFormat:@"# 支持机型与推荐模式说明\n\n%@\n\n现已开放全部机型在点「开启 5G/5GA」半屏面板内自选「正常模式」或「兼容模式」，系统只按硬件与基带特征给出推荐与风险提示：\n\n## 1. 推荐正常模式（X80 完整）\n• iPhone 17（18,3）、17 Pro（18,1）、17 Pro Max（18,2）、美版 iPhone 18 Pro Max（19,3，A3473）\n• 写入对应官方 PRI（大陆 6.2.162 / CUniq HK 0.1.161 / Singtel 6.2.161）及各版本官方 Overlay。若某张卡检测到非常规 PRI/板号，会自动改推兼容模式，仍可自选正常模式。\n\n## 2. 推荐兼容模式（老高通 / 非常规 PRI）\n• iPhone 14/14 Plus（14,7/14,8）、14 Pro/PM（15,2/15,3）、15/15 Plus（15,4/15,5）、15 Pro/PM（16,1/16,2）、16/Plus/Pro/PM（17,1..17,4）\n• 兼容模式保留原生 DerPri 与软链，仅开启 5G / SA / VoNR / NRCA；也可自选正常模式（同 v1.4.5）。\n\n## 3. 高危机型（推荐兼容模式，强行正常模式需二次确认）\n• iPhone 16e（17,5 C1）、iPhone Air（18,4 C1X）、iPhone 18 Pro（19,2 C2）、非美版 iPhone 18 Pro Max（19,7 C2）、iPhone 13 及更早与未核验机型。\n• 对非高通基带强行写入 X80 PRI 极可能导致无服务，请务必先留好备份。", curModelLine]
                 },
                 @{
                     @"id": @"backup",
@@ -256,7 +689,7 @@
                     @"color": [UIColor systemOrangeColor],
                     @"actionTitle": @"前往安全备份与恢复",
                     @"actionKind": @"backups",
-                    @"body": @"# 备份失效 / 重装丢失 / 兜底还原\n\n## 1. 区分「卸载 App」与「删除 App」\niOS 的「卸载 App」会保留文稿与数据；「删除 App」或更换签名工具（Bundle ID 变更）会直接清空 Documents 里的所有本地备份。重要配置请先点选备份 →「导出到文件」，存到 iCloud 云盘或其他独立位置（备份含线路信息，请勿公开分享）。\n\n## 2. 恢复前自动留安全点\n无论主页「恢复配置」、备份页整包恢复还是兜底还原，都会先自动保存 pre_restore_* 安全点，选错可随时反悔。\n\n## 3. 官方纯净底稿（兜底）\n仅限 X80 完整模式机型：旧基线被废弃版本污染时可用「常规还原」，仍无效再用「强力重置」（有锁卡贴机慎用）。"
+                    @"body": @"# 备份失效 / 重装丢失 / 兜底还原\n\n## 1. 区分「卸载 App」与「删除 App」\niOS 的「卸载 App」会保留文稿与数据；「删除 App」或更换签名工具（Bundle ID 变更）会直接清空 Documents 里的所有本地备份。重要配置请先点选备份 →「导出到文件」，存到 iCloud 云盘或其他独立位置（备份含线路信息，请勿公开分享）。\n\n## 2. 恢复前自动留安全点\n无论主页「恢复」、备份页整包恢复还是兜底还原，都会先自动保存 pre_restore_* 安全点，选错可随时反悔。\n\n## 3. 官方纯净底稿（兜底）\n仅限 X80 完整模式机型：旧基线被废弃版本污染时可用「常规还原」，仍无效再用「强力重置」（有锁卡贴机慎用）。"
                 },
                 @{
                     @"id": @"logs",
@@ -266,16 +699,16 @@
                     @"color": [UIColor systemPurpleColor],
                     @"actionTitle": @"前往运行日志（摘要）",
                     @"actionKind": @"logs",
-                    @"body": @"# 怎么导出日志与一屏摘要\n\n## 无需数据线（推荐）\n• 点主页右上角「日志」→ 点上方「运行体检」，自动生成 15～22 行「摘要」（含机型、模式、双卡 PRI / SA / VoNR / CarrierDomain、锁状态与素材自检）。\n• 发微信 / 酷安直接点「复制」即可不截断。\n• 需要完整日志时，点右上角分享 →「导出完整诊断包（推荐）」。\n\n## 数据线 USB 调试通道（默认关闭）\n可在「运行日志」页手动开启「USB 调试通道」（开启前需确认）。开启并保持 App 前台亮屏时，可通过「文件」或数据线读取日志及投递 task.json 指令。"
+                    @"body": @"# 怎么导出日志与一屏摘要\n\n## 无需数据线（推荐）\n• 点主页右上角「日志」→ 点右上「⋯」菜单选「运行体检」，自动生成 15～22 行「摘要」（含机型、模式、双卡 PRI / SA / VoNR / CarrierDomain、锁状态与素材自检）。\n• 发微信 / 酷安直接点「复制」即可不截断。\n• 需要完整日志时，点右上角分享 →「导出完整诊断包（推荐）」。\n\n## 数据线 USB 调试通道（默认关闭）\n可在主页「高级选项」中手动开启「USB 调试通道」（开启前需确认）。开启并保持 App 前台亮屏时，可通过「文件」或数据线读取日志及投递 task.json 指令。"
                 }
             ]
         }
     ];
+    _filteredSections = _sections;
 }
 
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
-    [_backdrop startAmbientMotion];
     if (_initialTopicId.length && !_didAutoOpen) {
         _didAutoOpen = YES;
         for (NSDictionary *sec in _sections) {
@@ -289,57 +722,106 @@
     }
 }
 
-- (void)viewWillDisappear:(BOOL)animated {
-    [super viewWillDisappear:animated];
-    [_backdrop stopAmbientMotion];
+- (void)updateSearchResultsForSearchController:(UISearchController *)searchController {
+    NSString *q = [searchController.searchBar.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (!q.length) {
+        _filteredSections = _sections;
+    } else {
+        NSMutableArray *out = [NSMutableArray array];
+        for (NSDictionary *sec in _sections) {
+            NSMutableArray *matched = [NSMutableArray array];
+            for (NSDictionary *item in sec[@"items"]) {
+                NSString *hay = [NSString stringWithFormat:@"%@ %@ %@", item[@"title"] ?: @"", item[@"sub"] ?: @"", item[@"body"] ?: @""];
+                if ([hay rangeOfString:q options:NSCaseInsensitiveSearch].location != NSNotFound) {
+                    [matched addObject:item];
+                }
+            }
+            if (matched.count > 0) {
+                [out addObject:@{@"header": sec[@"header"], @"items": matched}];
+            }
+        }
+        _filteredSections = out;
+    }
+    [self.tableView reloadData];
 }
 
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return _sections.count; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
+    return MAX((NSInteger)1, (NSInteger)_filteredSections.count);
+}
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    return _sections[section][@"header"];
+    if (_filteredSections.count == 0) return nil;
+    return _filteredSections[section][@"header"];
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    return [(NSArray *)_sections[section][@"items"] count];
+    if (_filteredSections.count == 0) return 1;
+    return [(NSArray *)_filteredSections[section][@"items"] count];
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"GuideCell"];
-    if (!cell) cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"GuideCell"];
-    NSDictionary *item = _sections[indexPath.section][@"items"][indexPath.row];
+    if (_filteredSections.count == 0) {
+        UITableViewCell *empty = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+        UIListContentConfiguration *ecfg = [UIListContentConfiguration cellConfiguration];
+        ecfg.text = @"未找到匹配的问题，请换个关键词试试";
+        ecfg.textProperties.font = SA_DynamicFont(UIFontTextStyleSubheadline, 14.0, UIFontWeightRegular);
+        ecfg.textProperties.color = CBNSub();
+        ecfg.textProperties.alignment = UIListContentTextAlignmentCenter;
+        empty.contentConfiguration = ecfg;
+        empty.selectionStyle = UITableViewCellSelectionStyleNone;
+        return empty;
+    }
 
-    UIListContentConfiguration *cfg = [UIListContentConfiguration subtitleCellConfiguration];
-    cfg.textToSecondaryTextVerticalPadding = 2.0;
-    cfg.imageProperties.reservedLayoutSize = CGSizeMake(24, 24);
-    UIImageSymbolConfiguration *ic = [UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIFontWeightSemibold];
-    cfg.image = [UIImage systemImageNamed:item[@"icon"] withConfiguration:ic];
-    cfg.imageProperties.tintColor = item[@"color"];
-    cfg.text = item[@"title"];
-    cfg.textProperties.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
-    cfg.textProperties.color = CBNInk();
-    cfg.secondaryText = item[@"sub"];
-    cfg.secondaryTextProperties.font = [UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
-    cfg.secondaryTextProperties.color = CBNSub();
-    cfg.secondaryTextProperties.numberOfLines = 1;
-    cell.contentConfiguration = cfg;
-    cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"GuideRowV2"];
+    if (!cell) {
+        cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"GuideRowV2"];
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+    }
+    for (UIView *sub in cell.contentView.subviews) [sub removeFromSuperview];
+
+    NSDictionary *item = _filteredSections[indexPath.section][@"items"][indexPath.row];
+    UIView *badge = SA_MakeIconBadge(item[@"icon"], item[@"color"], 28.0, 7.0);
+
+    UILabel *tL = [[UILabel alloc] init];
+    tL.text = item[@"title"];
+    tL.font = SA_DynamicFont(UIFontTextStyleSubheadline, 15.0, UIFontWeightSemibold);
+    tL.adjustsFontForContentSizeCategory = YES;
+    tL.textColor = CBNInk();
+    tL.numberOfLines = 0;
+
+    UILabel *sL = [[UILabel alloc] init];
+    sL.text = item[@"sub"];
+    sL.font = SA_DynamicFont(UIFontTextStyleFootnote, 12.5, UIFontWeightRegular);
+    sL.adjustsFontForContentSizeCategory = YES;
+    sL.textColor = CBNSub();
+    sL.numberOfLines = 2;
+
+    UIStackView *textSt = [[UIStackView alloc] initWithArrangedSubviews:@[tL, sL]];
+    textSt.axis = UILayoutConstraintAxisVertical;
+    textSt.spacing = 2;
+    [textSt setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[badge, textSt]];
+    row.axis = UILayoutConstraintAxisHorizontal;
+    row.alignment = UIStackViewAlignmentCenter;
+    row.spacing = 12;
+    row.layoutMargins = UIEdgeInsetsMake(11, 14, 11, 8);
+    row.layoutMarginsRelativeArrangement = YES;
+    row.translatesAutoresizingMaskIntoConstraints = NO;
+    [cell.contentView addSubview:row];
+    [NSLayoutConstraint activateConstraints:@[
+        [row.topAnchor constraintEqualToAnchor:cell.contentView.topAnchor],
+        [row.bottomAnchor constraintEqualToAnchor:cell.contentView.bottomAnchor],
+        [row.leadingAnchor constraintEqualToAnchor:cell.contentView.leadingAnchor],
+        [row.trailingAnchor constraintEqualToAnchor:cell.contentView.trailingAnchor]
+    ]];
     return cell;
-}
-
-- (void)tableView:(UITableView *)tableView willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)indexPath {
-    cell.backgroundColor = SA_GlassTableCellBg();
-    UIView *selBg = [[UIView alloc] init];
-    selBg.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *tc) {
-        BOOL dark = (tc.userInterfaceStyle == UIUserInterfaceStyleDark);
-        return dark ? [UIColor colorWithWhite:1.0 alpha:0.18] : [UIColor colorWithWhite:0.0 alpha:0.06];
-    }];
-    cell.selectedBackgroundView = selBg;
 }
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    [self openTopic:_sections[indexPath.section][@"items"][indexPath.row]];
+    if (_filteredSections.count == 0) return;
+    [self openTopic:_filteredSections[indexPath.section][@"items"][indexPath.row]];
 }
 
 - (void)openTopic:(NSDictionary *)item {
@@ -353,12 +835,16 @@
                 if (u) [[UIApplication sharedApplication] openURL:u options:@{} completionHandler:nil];
             } else if ([actKind isEqualToString:@"verify_assets"]) {
                 __weak UIViewController *wvc = vc;
+                vc.view.userInteractionEnabled = NO;
                 dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
                     NSDictionary *res = [[StandaloneEngine sharedEngine] verifyBundledAssets];
                     dispatch_async(dispatch_get_main_queue(), ^{
                         UIViewController *s = wvc;
                         if (!s) return;
-                        UIAlertController *a = [UIAlertController alertControllerWithTitle:([res[@"ok"] boolValue] ? @"内置素材完整" : @"检测到素材异常")
+                        s.view.userInteractionEnabled = YES;
+                        BOOL ok = [res[@"ok"] boolValue];
+                        SA_HapticNotify(ok ? UINotificationFeedbackTypeSuccess : UINotificationFeedbackTypeError);
+                        UIAlertController *a = [UIAlertController alertControllerWithTitle:(ok ? @"内置素材完整（35 份 / 41 项）" : @"检测到素材异常")
                                                                                   message:(res[@"summary"] ?: @"无结果")
                                                                            preferredStyle:UIAlertControllerStyleAlert];
                         [a addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleCancel handler:nil]];
@@ -387,7 +873,6 @@
     UISegmentedControl *_paySeg;
     UIImageView *_qrView;
     UIButton *_saveBtn;
-    SA_AmbientBackdropView *_backdrop;
 }
 
 - (UIImage *)currentQRImage {
@@ -396,11 +881,15 @@
     return p ? [UIImage imageWithContentsOfFile:p] : nil;
 }
 
+- (NSString *)currentSaveTitle:(BOOL)hasImage {
+    if (!hasImage) return @"未找到收款码图片";
+    return (_paySeg.selectedSegmentIndex == 1) ? @"保存微信收款码到相册" : @"保存支付宝收款码到相册";
+}
+
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = @"赞赏支持";
-    self.view.backgroundColor = [UIColor clearColor];
-    _backdrop = SA_InstallAmbientBackdrop(self.view);
+    self.view.backgroundColor = CBNBg();
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     if (self.presentingViewController) {
         self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose target:self action:@selector(onCloseSheet)];
@@ -421,11 +910,12 @@
     _paySeg.translatesAutoresizingMaskIntoConstraints = NO;
 
     UIImage *img = [self currentQRImage];
-    SA_GlassCard *qrGlass = [[SA_GlassCard alloc] initWithRadius:26.0 interactive:NO];
+    // 同心圆角：外框 24 - padding 10 = 内框 14
+    SA_GlassCard *qrGlass = [[SA_GlassCard alloc] initWithRadius:24.0 interactive:NO];
     qrGlass.translatesAutoresizingMaskIntoConstraints = NO;
     UIView *qrWrap = [[UIView alloc] init];
-    qrWrap.backgroundColor = [UIColor whiteColor]; // 深色模式下保持白底确保扫码成功
-    SA_ApplySquircle(qrWrap, 18.0);
+    qrWrap.backgroundColor = [UIColor whiteColor]; // 深色模式下保持纯白确保扫码成功
+    SA_ApplySquircle(qrWrap, 14.0);
     qrWrap.translatesAutoresizingMaskIntoConstraints = NO;
     [qrGlass.contentView addSubview:qrWrap];
 
@@ -434,25 +924,35 @@
     _qrView.clipsToBounds = YES;
     _qrView.translatesAutoresizingMaskIntoConstraints = NO;
     [qrWrap addSubview:_qrView];
+
+    NSLayoutConstraint *sqH = [qrWrap.heightAnchor constraintEqualToAnchor:qrWrap.widthAnchor];
+    sqH.priority = UILayoutPriorityDefaultHigh;
+    NSLayoutConstraint *maxH = [qrWrap.heightAnchor constraintLessThanOrEqualToConstant:360.0];
+    maxH.priority = UILayoutPriorityRequired;
+
     [NSLayoutConstraint activateConstraints:@[
-        [qrWrap.topAnchor constraintEqualToAnchor:qrGlass.contentView.topAnchor constant:12],
-        [qrWrap.bottomAnchor constraintEqualToAnchor:qrGlass.contentView.bottomAnchor constant:-12],
-        [qrWrap.leadingAnchor constraintEqualToAnchor:qrGlass.contentView.leadingAnchor constant:12],
-        [qrWrap.trailingAnchor constraintEqualToAnchor:qrGlass.contentView.trailingAnchor constant:-12],
+        [qrWrap.topAnchor constraintEqualToAnchor:qrGlass.contentView.topAnchor constant:10],
+        [qrWrap.bottomAnchor constraintEqualToAnchor:qrGlass.contentView.bottomAnchor constant:-10],
+        [qrWrap.leadingAnchor constraintEqualToAnchor:qrGlass.contentView.leadingAnchor constant:10],
+        [qrWrap.trailingAnchor constraintEqualToAnchor:qrGlass.contentView.trailingAnchor constant:-10],
+        sqH,
+        maxH,
         [_qrView.topAnchor constraintEqualToAnchor:qrWrap.topAnchor constant:10],
         [_qrView.bottomAnchor constraintEqualToAnchor:qrWrap.bottomAnchor constant:-10],
         [_qrView.leadingAnchor constraintEqualToAnchor:qrWrap.leadingAnchor constant:10],
-        [_qrView.trailingAnchor constraintEqualToAnchor:qrWrap.trailingAnchor constant:-10],
-        [qrWrap.heightAnchor constraintEqualToConstant:340]
+        [_qrView.trailingAnchor constraintEqualToAnchor:qrWrap.trailingAnchor constant:-10]
     ]];
 
-    _saveBtn = MKCfgBtn(img ? @"保存收款码到相册" : @"未找到收款码图片", @"square.and.arrow.down", YES, CBNBlue(), [UIColor whiteColor], 16);
+    _saveBtn = MKCfgBtn([self currentSaveTitle:(img != nil)], @"square.and.arrow.down", YES, CBNBlue(), [UIColor whiteColor], 16);
     [_saveBtn.heightAnchor constraintEqualToConstant:50].active = YES;
     [_saveBtn addTarget:self action:@selector(onSave:) forControlEvents:UIControlEventTouchUpInside];
 
-    UIStackView *st = [[UIStackView alloc] initWithArrangedSubviews:@[tip, _paySeg, qrGlass, _saveBtn]];
+    UILabel *hint = MKLabel(@"也可直接截屏保存", 12, UIFontWeightRegular, [UIColor tertiaryLabelColor]);
+    hint.textAlignment = NSTextAlignmentCenter;
+
+    UIStackView *st = [[UIStackView alloc] initWithArrangedSubviews:@[tip, _paySeg, qrGlass, _saveBtn, hint]];
     st.axis = UILayoutConstraintAxisVertical;
-    st.spacing = 16;
+    st.spacing = 14;
     st.translatesAutoresizingMaskIntoConstraints = NO;
     [scroll addSubview:st];
     [NSLayoutConstraint activateConstraints:@[
@@ -468,28 +968,19 @@
     [self setContentScrollView:scroll forEdge:NSDirectionalRectEdgeAll];
 }
 
-- (void)viewDidAppear:(BOOL)animated {
-    [super viewDidAppear:animated];
-    [_backdrop startAmbientMotion];
-}
-
-- (void)viewWillDisappear:(BOOL)animated {
-    [super viewWillDisappear:animated];
-    [_backdrop stopAmbientMotion];
-}
-
 - (void)onCloseSheet {
     [self dismissViewControllerAnimated:YES completion:nil];
 }
 
 - (void)onPayChannelChanged {
+    SA_HapticSelect();
     UIImage *img = [self currentQRImage];
     [UIView transitionWithView:_qrView duration:0.18 options:UIViewAnimationOptionTransitionCrossDissolve animations:^{
         self->_qrView.image = img;
     } completion:nil];
     UIColor *accent = (_paySeg.selectedSegmentIndex == 1) ? [UIColor systemGreenColor] : CBNBlue();
     UIButtonConfiguration *cfg = _saveBtn.configuration;
-    cfg.title = img ? @"保存收款码到相册" : @"未找到收款码图片";
+    cfg.title = [self currentSaveTitle:(img != nil)];
     cfg.baseBackgroundColor = accent;
     _saveBtn.configuration = cfg;
 }
@@ -503,6 +994,7 @@
 
 - (void)imgSaved:(UIImage *)image didFinishSavingWithError:(NSError *)error contextInfo:(void *)contextInfo {
     _saveBtn.enabled = YES;
+    SA_HapticNotify(error ? UINotificationFeedbackTypeError : UINotificationFeedbackTypeSuccess);
     UIAlertController *a = [UIAlertController alertControllerWithTitle:(error ? @"保存未成功" : @"已保存到相册") message:(error ? error.localizedDescription : @"可在相册中查看收款码。") preferredStyle:UIAlertControllerStyleAlert];
     [a addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:a animated:YES completion:nil];
@@ -510,10 +1002,10 @@
 
 @end
 
-#pragma mark - 日志页（后台尾读 256 KB + 轻量语义高亮 + 液态玻璃卡片）
+#pragma mark - 日志页（2 层精简顶栏 + 后台尾读 256 KB + 轻量语义高亮）
 
 static NSAttributedString *SA_HighlightLogText(NSString *raw) {
-    UIFont *font = [UIFont fontWithName:@"Menlo" size:11.5] ?: [UIFont systemFontOfSize:11.5];
+    UIFont *font = SA_MonoFont(11.5);
     UIColor *defCol = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *tc) {
         BOOL dark = (tc.userInterfaceStyle == UIUserInterfaceStyleDark);
         return dark ? [UIColor colorWithRed:0.88 green:0.93 blue:0.89 alpha:1.0]
@@ -573,7 +1065,6 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
     NSData *tail = [fh readDataToEndOfFile];
     [fh closeFile];
     if (!tail.length) return @"";
-    // 跳过截断处的半个 UTF-8 字符
     NSUInteger start = 0;
     const uint8_t *bytes = tail.bytes;
     while (start < tail.length && start < 4 && (bytes[start] & 0xC0) == 0x80) start++;
@@ -596,17 +1087,13 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
     BOOL _pendingReload;
     BOOL _pendingForce;
     BOOL _switchedTab;
-    UIButton *_diagBtn;
-    UIButton *_checkBtn;
-    UISwitch *_usbSwitch;
-    SA_AmbientBackdropView *_backdrop;
+    UIButton *_moreBtn;
 }
 
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = @"运行日志";
-    self.view.backgroundColor = [UIColor clearColor];
-    _backdrop = SA_InstallAmbientBackdrop(self.view);
+    self.view.backgroundColor = CBNBg();
     _ioQueue = dispatch_queue_create("com.cbn5g.logs.io", DISPATCH_QUEUE_SERIAL);
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAction target:self action:@selector(onShareCurrentLog)];
@@ -618,11 +1105,7 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
         @{@"file": @"exception_last.txt"}
     ];
 
-    UIView *topWrap = [[UIView alloc] init];
-    topWrap.backgroundColor = [UIColor clearColor];
-    topWrap.translatesAutoresizingMaskIntoConstraints = NO;
-    [self.view addSubview:topWrap];
-
+    // 精简为 2 层顶栏：第 1 层 5 段切换；第 2 层 元信息 + 刷新/更多菜单（USB 开关已迁入高级选项）
     _seg = [[UISegmentedControl alloc] initWithItems:@[@"摘要", @"报告", @"执行", @"启动", @"异常"]];
     NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
     BOOL hasSummary = docs && [NSFileManager.defaultManager fileExistsAtPath:[docs stringByAppendingPathComponent:@"diag_summary_latest.txt"]];
@@ -630,92 +1113,29 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
     [_seg addTarget:self action:@selector(onSegChanged) forControlEvents:UIControlEventValueChanged];
     _seg.translatesAutoresizingMaskIntoConstraints = NO;
 
-    _metaLabel = MKLabel(@"", 12, UIFontWeightMedium, CBNSub());
+    _metaLabel = MKLabel(@"", 12.5, UIFontWeightMedium, CBNSub());
     _metaLabel.numberOfLines = 1;
-    _metaLabel.lineBreakMode = NSLineBreakByTruncatingMiddle;
+    _metaLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+    [_metaLabel setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+    [_metaLabel setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
 
-    UIButton *bRefresh = MKCfgBtn(@"刷新", nil, NO, CBNBlue(), CBNBlue(), 14);
-    [bRefresh.heightAnchor constraintEqualToConstant:38].active = YES;
-    [bRefresh addTarget:self action:@selector(onRefreshBtn:) forControlEvents:UIControlEventTouchUpInside];
+    UIButton *bRefresh = [self makeCompactIconBtn:@"arrow.clockwise" a11y:@"刷新日志" action:@selector(onRefreshBtn:)];
 
-    UIButton *bCopy = MKCfgBtn(@"复制", nil, NO, CBNBlue(), CBNBlue(), 14);
-    [bCopy.heightAnchor constraintEqualToConstant:38].active = YES;
-    [bCopy addTarget:self action:@selector(onCopy) forControlEvents:UIControlEventTouchUpInside];
+    UIButton *bMore = [self makeCompactIconBtn:@"ellipsis.circle" a11y:@"更多日志操作" action:nil];
+    bMore.showsMenuAsPrimaryAction = YES;
+    bMore.menu = [self buildLogsActionMenu];
+    _moreBtn = bMore;
 
-    UIButton *bDiag = MKCfgBtn(@"运行体检", nil, NO, CBNBlue(), CBNBlue(), 13);
-    [bDiag.heightAnchor constraintEqualToConstant:38].active = YES;
-    [bDiag addTarget:self action:@selector(onRunDeepDiag) forControlEvents:UIControlEventTouchUpInside];
-    _diagBtn = bDiag;
+    UIStackView *metaRow = [[UIStackView alloc] initWithArrangedSubviews:@[_metaLabel, bRefresh, bMore]];
+    metaRow.axis = UILayoutConstraintAxisHorizontal;
+    metaRow.alignment = UIStackViewAlignmentCenter;
+    metaRow.spacing = 4;
+    metaRow.translatesAutoresizingMaskIntoConstraints = NO;
 
-    UIButton *bCheck = MKCfgBtn(@"自检", nil, NO, CBNBlue(), CBNBlue(), 14);
-    [bCheck.heightAnchor constraintEqualToConstant:38].active = YES;
-    [bCheck addTarget:self action:@selector(onVerifyAssets) forControlEvents:UIControlEventTouchUpInside];
-    _checkBtn = bCheck;
+    [self.view addSubview:_seg];
+    [self.view addSubview:metaRow];
 
-    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[bRefresh, bCopy, bDiag, bCheck]];
-    row.axis = UILayoutConstraintAxisHorizontal;
-    row.distribution = UIStackViewDistributionFillEqually;
-    row.spacing = 8;
-    row.translatesAutoresizingMaskIntoConstraints = NO;
-
-    SA_GlassCard *usbCard = [[SA_GlassCard alloc] initWithRadius:14.0 interactive:YES];
-    usbCard.translatesAutoresizingMaskIntoConstraints = NO;
-    UILabel *usbTitle = MKLabel(@"USB 调试通道（task.json）", 13, UIFontWeightSemibold, CBNInk());
-    usbTitle.numberOfLines = 1;
-    usbTitle.lineBreakMode = NSLineBreakByTruncatingTail;
-    [usbTitle setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
-    UILabel *usbSub = MKLabel(@"默认关闭 · 开启后允许数据线写入指令", 11, UIFontWeightRegular, CBNSub());
-    usbSub.numberOfLines = 1;
-    usbSub.lineBreakMode = NSLineBreakByTruncatingTail;
-    [usbSub setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
-    UIStackView *usbText = [[UIStackView alloc] initWithArrangedSubviews:@[usbTitle, usbSub]];
-    usbText.axis = UILayoutConstraintAxisVertical;
-    usbText.spacing = 1;
-    [usbText setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
-    [usbText setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
-    _usbSwitch = [[UISwitch alloc] init];
-    _usbSwitch.onTintColor = CBNBlue();
-    _usbSwitch.on = [NSUserDefaults.standardUserDefaults boolForKey:@"usb_automation_enabled"];
-    _usbSwitch.accessibilityLabel = @"USB 调试通道";
-    [_usbSwitch setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-    [_usbSwitch setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-    [_usbSwitch addTarget:self action:@selector(onToggleUsbSwitch:) forControlEvents:UIControlEventValueChanged];
-    UIStackView *usbRow = [[UIStackView alloc] initWithArrangedSubviews:@[usbText, _usbSwitch]];
-    usbRow.axis = UILayoutConstraintAxisHorizontal;
-    usbRow.alignment = UIStackViewAlignmentCenter;
-    usbRow.spacing = 10;
-    usbRow.layoutMargins = UIEdgeInsetsMake(8, 12, 8, 12);
-    usbRow.layoutMarginsRelativeArrangement = YES;
-    usbRow.translatesAutoresizingMaskIntoConstraints = NO;
-    [usbCard.contentView addSubview:usbRow];
-    [NSLayoutConstraint activateConstraints:@[
-        [usbRow.topAnchor constraintEqualToAnchor:usbCard.contentView.topAnchor],
-        [usbRow.bottomAnchor constraintEqualToAnchor:usbCard.contentView.bottomAnchor],
-        [usbRow.leadingAnchor constraintEqualToAnchor:usbCard.contentView.leadingAnchor],
-        [usbRow.trailingAnchor constraintEqualToAnchor:usbCard.contentView.trailingAnchor]
-    ]];
-
-    for (UIView *v in @[_seg, _metaLabel, row, usbCard]) [topWrap addSubview:v];
-    [NSLayoutConstraint activateConstraints:@[
-        [topWrap.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
-        [topWrap.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [topWrap.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [_seg.topAnchor constraintEqualToAnchor:topWrap.topAnchor constant:10],
-        [_seg.leadingAnchor constraintEqualToAnchor:topWrap.leadingAnchor constant:16],
-        [_seg.trailingAnchor constraintEqualToAnchor:topWrap.trailingAnchor constant:-16],
-        [_metaLabel.topAnchor constraintEqualToAnchor:_seg.bottomAnchor constant:10],
-        [_metaLabel.leadingAnchor constraintEqualToAnchor:topWrap.leadingAnchor constant:16],
-        [_metaLabel.trailingAnchor constraintEqualToAnchor:topWrap.trailingAnchor constant:-16],
-        [row.topAnchor constraintEqualToAnchor:_metaLabel.bottomAnchor constant:8],
-        [row.leadingAnchor constraintEqualToAnchor:topWrap.leadingAnchor constant:16],
-        [row.trailingAnchor constraintEqualToAnchor:topWrap.trailingAnchor constant:-16],
-        [usbCard.topAnchor constraintEqualToAnchor:row.bottomAnchor constant:8],
-        [usbCard.leadingAnchor constraintEqualToAnchor:topWrap.leadingAnchor constant:16],
-        [usbCard.trailingAnchor constraintEqualToAnchor:topWrap.trailingAnchor constant:-16],
-        [usbCard.bottomAnchor constraintEqualToAnchor:topWrap.bottomAnchor constant:-8]
-    ]];
-
-    SA_GlassCard *logCard = [[SA_GlassCard alloc] initWithRadius:22.0 interactive:NO];
+    SA_GlassCard *logCard = [[SA_GlassCard alloc] initWithRadius:20.0 interactive:NO];
     logCard.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:logCard];
 
@@ -723,15 +1143,25 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
     _tv.editable = NO;
     _tv.alwaysBounceVertical = YES;
     _tv.backgroundColor = [UIColor clearColor];
+    _tv.adjustsFontForContentSizeCategory = YES;
     _tv.textContainerInset = UIEdgeInsetsMake(14, 12, 16, 12);
     _tv.translatesAutoresizingMaskIntoConstraints = NO;
     [logCard.contentView addSubview:_tv];
 
     [NSLayoutConstraint activateConstraints:@[
-        [logCard.topAnchor constraintEqualToAnchor:topWrap.bottomAnchor constant:6],
-        [logCard.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-8],
+        [_seg.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:10],
+        [_seg.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:16],
+        [_seg.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-16],
+
+        [metaRow.topAnchor constraintEqualToAnchor:_seg.bottomAnchor constant:6],
+        [metaRow.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:16],
+        [metaRow.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-10],
+
+        [logCard.topAnchor constraintEqualToAnchor:metaRow.bottomAnchor constant:4],
+        [logCard.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-10],
         [logCard.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:16],
         [logCard.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-16],
+
         [_tv.topAnchor constraintEqualToAnchor:logCard.contentView.topAnchor],
         [_tv.bottomAnchor constraintEqualToAnchor:logCard.contentView.bottomAnchor],
         [_tv.leadingAnchor constraintEqualToAnchor:logCard.contentView.leadingAnchor],
@@ -739,62 +1169,72 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
     ]];
 }
 
+- (UIButton *)makeCompactIconBtn:(NSString *)sym a11y:(NSString *)label action:(nullable SEL)action {
+    UIButtonConfiguration *cfg = [UIButtonConfiguration plainButtonConfiguration];
+    cfg.image = [UIImage systemImageNamed:sym withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:16 weight:UIFontWeightSemibold]];
+    cfg.baseForegroundColor = CBNBlue();
+    cfg.contentInsets = NSDirectionalEdgeInsetsMake(8, 8, 8, 8);
+    UIButton *b = [UIButton buttonWithConfiguration:cfg primaryAction:nil];
+    b.translatesAutoresizingMaskIntoConstraints = NO;
+    b.accessibilityLabel = label;
+    [b.widthAnchor constraintGreaterThanOrEqualToConstant:44].active = YES;
+    [b.heightAnchor constraintGreaterThanOrEqualToConstant:44].active = YES;
+    [b setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [b setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    if (action) [b addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
+    return b;
+}
+
+- (UIMenu *)buildLogsActionMenu {
+    __weak typeof(self) ws = self;
+    UIAction *copyAct = [UIAction actionWithTitle:@"复制当前内容"
+                                            image:[UIImage systemImageNamed:@"doc.on.doc"]
+                                       identifier:nil
+                                          handler:^(__kindof UIAction * _) { [ws onCopy]; }];
+    UIAction *diagAct = [UIAction actionWithTitle:@"运行体检（生成摘要）"
+                                            image:[UIImage systemImageNamed:@"waveform.path.ecg"]
+                                       identifier:nil
+                                          handler:^(__kindof UIAction * _) { [ws onRunDeepDiag]; }];
+    UIAction *chkAct = [UIAction actionWithTitle:@"素材自检（35 份 / 41 项）"
+                                           image:[UIImage systemImageNamed:@"checkmark.shield"]
+                                      identifier:nil
+                                         handler:^(__kindof UIAction * _) { [ws onVerifyAssets]; }];
+    UIAction *expAct = [UIAction actionWithTitle:@"导出诊断信息…"
+                                           image:[UIImage systemImageNamed:@"square.and.arrow.up"]
+                                      identifier:nil
+                                         handler:^(__kindof UIAction * _) { [ws onShareCurrentLog]; }];
+    return [UIMenu menuWithTitle:@"" children:@[copyAct, diagAct, chkAct, expAct]];
+}
+
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
-    _usbSwitch.on = [NSUserDefaults.standardUserDefaults boolForKey:@"usb_automation_enabled"];
     [self reloadCurrentLogForce:YES];
     [_timer invalidate];
     __weak typeof(self) ws = self;
-    _timer = [NSTimer scheduledTimerWithTimeInterval:1.5 repeats:YES block:^(NSTimer * _) {
+    _timer = [NSTimer scheduledTimerWithTimeInterval:2.0 repeats:YES block:^(NSTimer * _) {
         LogsViewController *s = ws;
         if (!s || s->_busyDiag) return;
         [s reloadCurrentLogForce:NO];
     }];
 }
 
-- (void)viewDidAppear:(BOOL)animated {
-    [super viewDidAppear:animated];
-    [_backdrop startAmbientMotion];
-}
-
 - (void)viewWillDisappear:(BOOL)animated {
     [super viewWillDisappear:animated];
     [_timer invalidate];
     _timer = nil;
-    [_backdrop stopAmbientMotion];
 }
 
 - (void)dealloc { [_timer invalidate]; }
 
 - (void)onSegChanged {
+    SA_HapticSelect();
     _switchedTab = YES;
     _lastLoadedKey = nil;
     [self reloadCurrentLogForce:YES];
 }
 
-- (void)onToggleUsbSwitch:(UISwitch *)sender {
-    if (!sender.isOn) {
-        [NSUserDefaults.standardUserDefaults setBool:NO forKey:@"usb_automation_enabled"];
-        [[StandaloneEngine sharedEngine] pauseUsbPolling];
-        return;
-    }
-    [sender setOn:NO animated:NO];
-    __weak typeof(self) ws = self;
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"开启 USB 调试通道？"
-                                                              message:@"开启后，任何可访问「文件」或数据线共享目录（Documents）的工具向 task.json 写入指令时，本 App 在前台会自动执行诊断、开启或恢复等操作。\n\n仅建议调试时临时开启，用完请及时关闭。"
-                                                       preferredStyle:UIAlertControllerStyleAlert];
-    [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
-    [a addAction:[UIAlertAction actionWithTitle:@"确认开启" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _) {
-        LogsViewController *s = ws;
-        if (!s) return;
-        [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"usb_automation_enabled"];
-        [s->_usbSwitch setOn:YES animated:YES];
-        [[StandaloneEngine sharedEngine] resumeUsbPolling];
-    }]];
-    [self presentViewController:a animated:YES completion:nil];
-}
-
 - (void)onRefreshBtn:(id)sender {
+    SA_HapticLight();
     [self reloadCurrentLogForce:YES];
 }
 
@@ -837,8 +1277,8 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
         NSString *raw = SA_ReadFileTailUTF8(path, 256 * 1024, &sz, NULL, &trunc);
         if (!raw.length) {
             raw = (idx == 0)
-                ? @"（暂无一屏摘要，点上方「运行体检」即可自动生成，发微信 / 酷安不截断）"
-                : @"（暂无内容，执行一次操作或点「运行体检」后这里会有记录）";
+                ? @"（暂无一屏摘要，点右上「⋯ → 运行体检」即可自动生成，发微信 / 酷安不截断）"
+                : @"（暂无内容，执行一次操作或点「⋯ → 运行体检」后这里会有记录）";
         } else if (trunc) {
             raw = [@"（文件较大，仅预览末尾 256 KB；点右上角分享可导出完整文件）\n\n" stringByAppendingString:raw];
         }
@@ -848,11 +1288,11 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
             static NSDateFormatter *mdf = nil;
             static dispatch_once_t once;
             dispatch_once(&once, ^{ mdf = [[NSDateFormatter alloc] init]; mdf.dateFormat = @"MM-dd HH:mm"; });
-            timeTag = [NSString stringWithFormat:@" · 更新于 %@", [mdf stringFromDate:attrs.fileModificationDate]];
+            timeTag = [NSString stringWithFormat:@" · %@", [mdf stringFromDate:attrs.fileModificationDate]];
         }
         NSString *meta = (sz >= 1024)
-            ? [NSString stringWithFormat:@"%@ · %.1f KB%@", fileName, (double)sz / 1024.0, timeTag]
-            : [NSString stringWithFormat:@"%@ · %llu B%@", fileName, sz, timeTag];
+            ? [NSString stringWithFormat:@"%.1f KB%@ · %@", (double)sz / 1024.0, timeTag, fileName]
+            : [NSString stringWithFormat:@"%llu B%@ · %@", sz, timeTag, fileName];
 
         dispatch_async(dispatch_get_main_queue(), ^{
             LogsViewController *s = ws;
@@ -885,6 +1325,7 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
 - (void)onCopy {
     NSString *txt = _tv.text ?: @"";
     [UIPasteboard generalPasteboard].string = txt;
+    SA_HapticNotify(UINotificationFeedbackTypeSuccess);
     BOOL isSum = (_seg.selectedSegmentIndex == 0);
     NSString *tip = isSum
         ? [NSString stringWithFormat:@"已复制一屏摘要（%lu 字），可直接发微信 / 酷安不截断。", (unsigned long)txt.length]
@@ -929,8 +1370,7 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
 - (void)onRunDeepDiag {
     if (_busyDiag) return;
     _busyDiag = YES;
-    _diagBtn.enabled = NO;
-    _checkBtn.enabled = NO;
+    _moreBtn.enabled = NO;
     _metaLabel.text = @"正在后台生成一屏摘要与体检报告…";
     __weak typeof(self) ws = self;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
@@ -939,11 +1379,11 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
             LogsViewController *s = ws;
             if (!s) return;
             s->_busyDiag = NO;
-            s->_diagBtn.enabled = YES;
-            s->_checkBtn.enabled = YES;
+            s->_moreBtn.enabled = YES;
             s->_switchedTab = YES;
             s->_seg.selectedSegmentIndex = 0;
             s->_lastLoadedKey = nil;
+            SA_HapticNotify(UINotificationFeedbackTypeSuccess);
             [s reloadCurrentLogForce:YES];
         });
     });
@@ -952,8 +1392,7 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
 - (void)onVerifyAssets {
     if (_busyDiag) return;
     _busyDiag = YES;
-    _diagBtn.enabled = NO;
-    _checkBtn.enabled = NO;
+    _moreBtn.enabled = NO;
     __weak typeof(self) ws = self;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSDictionary *res = [[StandaloneEngine sharedEngine] verifyBundledAssets];
@@ -961,9 +1400,10 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
             LogsViewController *s = ws;
             if (!s) return;
             s->_busyDiag = NO;
-            s->_diagBtn.enabled = YES;
-            s->_checkBtn.enabled = YES;
-            UIAlertController *a = [UIAlertController alertControllerWithTitle:([res[@"ok"] boolValue] ? @"内置素材完整" : @"检测到素材异常")
+            s->_moreBtn.enabled = YES;
+            BOOL ok = [res[@"ok"] boolValue];
+            SA_HapticNotify(ok ? UINotificationFeedbackTypeSuccess : UINotificationFeedbackTypeError);
+            UIAlertController *a = [UIAlertController alertControllerWithTitle:(ok ? @"内置素材完整（35 份 / 41 项）" : @"检测到素材异常")
                                                                       message:(res[@"summary"] ?: @"无结果")
                                                                preferredStyle:UIAlertControllerStyleAlert];
             [a addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleCancel handler:nil]];
@@ -974,7 +1414,7 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
 
 @end
 
-#pragma mark - 安全备份管理页（UIListContentConfiguration + 语义图标 + 可取消权限等待）
+#pragma mark - 安全备份管理页（原生 InsetGrouped + 语义角标 + 左滑导出/删除）
 
 @interface BackupManagerViewController ()
 @property (atomic, assign) BOOL cancelRequested;
@@ -988,7 +1428,6 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
     NSURL *_exportTempURL;
     BOOL _busy;
     UIActivityIndicatorView *_spinner;
-    SA_AmbientBackdropView *_backdrop;
 }
 
 - (void)dealloc {
@@ -1005,22 +1444,17 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.view.backgroundColor = [UIColor clearColor];
-    self.tableView.backgroundColor = [UIColor clearColor];
-    _backdrop = SA_MakeAmbientBackdropView();
-    self.tableView.backgroundView = _backdrop;
-    self.tableView.separatorColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *tc) {
-        BOOL dark = (tc.userInterfaceStyle == UIUserInterfaceStyleDark);
-        return dark ? [UIColor colorWithWhite:1.0 alpha:0.14] : [UIColor colorWithWhite:0.0 alpha:0.08];
-    }];
+    self.view.backgroundColor = CBNBg();
+    self.tableView.backgroundColor = CBNBg();
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     _eng = [StandaloneEngine sharedEngine];
     _manualBackups = @[];
     _autoBackups = @[];
     self.tableView.rowHeight = UITableViewAutomaticDimension;
-    self.tableView.estimatedRowHeight = 68;
+    self.tableView.estimatedRowHeight = 66;
 
-    UIBarButtonItem *addBtn = [[UIBarButtonItem alloc] initWithTitle:@"新建" style:UIBarButtonItemStyleDone target:self action:@selector(onCreateBackupTapped)];
+    UIBarButtonItem *addBtn = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAdd target:self action:@selector(onCreateBackupTapped)];
+    addBtn.accessibilityLabel = @"新建安全备份";
     self.navigationItem.rightBarButtonItem = addBtn;
 
     _spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
@@ -1031,16 +1465,6 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     [self reloadBackups];
-}
-
-- (void)viewDidAppear:(BOOL)animated {
-    [super viewDidAppear:animated];
-    [_backdrop startAmbientMotion];
-}
-
-- (void)viewWillDisappear:(BOOL)animated {
-    [super viewWillDisappear:animated];
-    [_backdrop stopAmbientMotion];
 }
 
 - (void)reloadBackups {
@@ -1070,15 +1494,17 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
         if (cancellable) {
             self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"取消" style:UIBarButtonItemStylePlain target:self action:@selector(onCancelBusyTapped)];
         } else {
-            self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"新建" style:UIBarButtonItemStyleDone target:self action:@selector(onCreateBackupTapped)];
-            self.navigationItem.rightBarButtonItem.enabled = NO;
+            UIBarButtonItem *addBtn = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAdd target:self action:@selector(onCreateBackupTapped)];
+            addBtn.enabled = NO;
+            self.navigationItem.rightBarButtonItem = addBtn;
         }
     } else {
         self.title = @"安全备份与恢复";
         [_spinner stopAnimating];
         self.navigationItem.leftBarButtonItem = nil;
-        self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"新建" style:UIBarButtonItemStyleDone target:self action:@selector(onCreateBackupTapped)];
-        self.navigationItem.rightBarButtonItem.enabled = YES;
+        UIBarButtonItem *addBtn = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAdd target:self action:@selector(onCreateBackupTapped)];
+        addBtn.accessibilityLabel = @"新建安全备份";
+        self.navigationItem.rightBarButtonItem = addBtn;
     }
 }
 
@@ -1158,6 +1584,7 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
             if (!s) return;
             [s setBusyState:NO title:nil cancellable:NO];
             [s reloadBackups];
+            SA_HapticNotify(created ? UINotificationFeedbackTypeSuccess : UINotificationFeedbackTypeError);
             if (created) {
                 [s showSimpleAlert:@"安全备份成功 ✅"
                                msg:[NSString stringWithFormat:@"备注：%@\n软链：%@ 条 · Overlay：%@ 个 · 素材：%@ 个\n已通过 SHA-256 完整性校验，保存在「文件」App → 我的 iPhone → 5GA 助手 → SafeBackups。",
@@ -1213,6 +1640,7 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
             if (!s) return;
             [s setBusyState:NO title:nil cancellable:NO];
             [s reloadBackups];
+            SA_HapticNotify(imp ? UINotificationFeedbackTypeSuccess : UINotificationFeedbackTypeError);
             if (imp) {
                 [s showSimpleAlert:@"导入成功 ✅"
                                msg:[NSString stringWithFormat:@"已校验并导入：%@\n软链：%@ 条 · Overlay：%@ 个 · 素材：%@ 个",
@@ -1233,7 +1661,7 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    if (section == 2) return @"每次恢复或兜底前自动保存安全点；重装或换签名工具会清空本地备份，重要配置请先导出 .cbnbackup.json。";
+    if (section == 2) return @"左滑备份可快速导出或删除；恢复或兜底前自动保存安全点，重装/换签名工具会清空本地备份。";
     return nil;
 }
 
@@ -1250,35 +1678,56 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"ModernCell"];
-    if (!cell) cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"ModernCell"];
-
-    UIListContentConfiguration *cfg = [UIListContentConfiguration subtitleCellConfiguration];
-    cfg.textToSecondaryTextVerticalPadding = 3.0;
-    cfg.imageProperties.reservedLayoutSize = CGSizeMake(24, 24);
-    UIImageSymbolConfiguration *ic = [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIFontWeightSemibold];
+    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"BackupRowV2"];
+    if (!cell) cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"BackupRowV2"];
+    for (UIView *sub in cell.contentView.subviews) [sub removeFromSuperview];
 
     if (indexPath.section == 0) {
         NSArray *titles = @[@"立即创建安全备份", @"导入外部备份", @"官方纯净底稿（兜底）", @"清理旧自动快照"];
         NSArray *subs = @[
-            @"保存双卡软链、全部 Overlay 与六家 PRI（SHA-256 校验）",
+            @"保存双卡软链、Overlay 与六家 PRI（SHA-256）",
             @"导入 .cbnbackup.json 备份包",
             @"常规还原或强力重置（不依赖旧备份）",
             @"保留原始基线、全部手动备份与最近 3 份自动快照"
         ];
-        NSArray *syms = @[@"plus.circle.fill", @"square.and.arrow.down.fill", @"arrow.triangle.2.circlepath.circle.fill", @"trash.circle.fill"];
-        NSArray *colors = @[CBNBlue(), [UIColor systemIndigoColor], [UIColor systemOrangeColor], [UIColor systemTealColor]];
+        NSArray *syms = @[@"plus", @"square.and.arrow.down", @"arrow.triangle.2.circlepath", @"trash"];
+        NSArray *colors = @[CBNBlue(), [UIColor systemIndigoColor], [UIColor systemOrangeColor], CBNSub()];
+        NSArray *titleColors = @[CBNBlue(), CBNInk(), [UIColor systemOrangeColor], CBNInk()];
 
-        cfg.text = titles[indexPath.row];
-        cfg.textProperties.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
-        cfg.textProperties.color = CBNBlue();
-        cfg.secondaryText = subs[indexPath.row];
-        cfg.secondaryTextProperties.font = [UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
-        cfg.secondaryTextProperties.color = CBNSub();
-        cfg.secondaryTextProperties.numberOfLines = 0;
-        cfg.image = [UIImage systemImageNamed:syms[indexPath.row] withConfiguration:ic];
-        cfg.imageProperties.tintColor = colors[indexPath.row];
-        cell.contentConfiguration = cfg;
+        UIView *badge = SA_MakeIconBadge(syms[indexPath.row], colors[indexPath.row], 28.0, 7.0);
+        UILabel *tL = [[UILabel alloc] init];
+        tL.text = titles[indexPath.row];
+        tL.font = SA_DynamicFont(UIFontTextStyleSubheadline, 15.5, UIFontWeightSemibold);
+        tL.adjustsFontForContentSizeCategory = YES;
+        tL.textColor = titleColors[indexPath.row];
+        tL.numberOfLines = 1;
+
+        UILabel *sL = [[UILabel alloc] init];
+        sL.text = subs[indexPath.row];
+        sL.font = SA_DynamicFont(UIFontTextStyleFootnote, 12.5, UIFontWeightRegular);
+        sL.adjustsFontForContentSizeCategory = YES;
+        sL.textColor = CBNSub();
+        sL.numberOfLines = 2;
+
+        UIStackView *textSt = [[UIStackView alloc] initWithArrangedSubviews:@[tL, sL]];
+        textSt.axis = UILayoutConstraintAxisVertical;
+        textSt.spacing = 2;
+        [textSt setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+
+        UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[badge, textSt]];
+        row.axis = UILayoutConstraintAxisHorizontal;
+        row.alignment = UIStackViewAlignmentCenter;
+        row.spacing = 12;
+        row.layoutMargins = UIEdgeInsetsMake(10, 14, 10, 8);
+        row.layoutMarginsRelativeArrangement = YES;
+        row.translatesAutoresizingMaskIntoConstraints = NO;
+        [cell.contentView addSubview:row];
+        [NSLayoutConstraint activateConstraints:@[
+            [row.topAnchor constraintEqualToAnchor:cell.contentView.topAnchor],
+            [row.bottomAnchor constraintEqualToAnchor:cell.contentView.bottomAnchor],
+            [row.leadingAnchor constraintEqualToAnchor:cell.contentView.leadingAnchor],
+            [row.trailingAnchor constraintEqualToAnchor:cell.contentView.trailingAnchor]
+        ]];
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;
         return cell;
@@ -1286,12 +1735,21 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
 
     NSDictionary *bk = [self backupForIndexPath:indexPath];
     if (!bk) {
-        cfg.text = (indexPath.section == 1) ? @"暂无手动安全备份" : @"暂无自动快照或原始基线";
-        cfg.textProperties.font = [UIFont systemFontOfSize:14 weight:UIFontWeightRegular];
-        cfg.textProperties.color = CBNSub();
-        cfg.image = [UIImage systemImageNamed:@"tray" withConfiguration:ic];
-        cfg.imageProperties.tintColor = [UIColor tertiaryLabelColor];
-        cell.contentConfiguration = cfg;
+        UILabel *emptyL = [[UILabel alloc] init];
+        emptyL.text = (indexPath.section == 1) ? @"暂无手动备份，点右上角「+」创建" : @"暂无自动快照或原始基线";
+        emptyL.font = SA_DynamicFont(UIFontTextStyleFootnote, 13.5, UIFontWeightRegular);
+        emptyL.adjustsFontForContentSizeCategory = YES;
+        emptyL.textColor = CBNSub();
+        emptyL.textAlignment = NSTextAlignmentCenter;
+        emptyL.numberOfLines = 0;
+        emptyL.translatesAutoresizingMaskIntoConstraints = NO;
+        [cell.contentView addSubview:emptyL];
+        [NSLayoutConstraint activateConstraints:@[
+            [emptyL.topAnchor constraintEqualToAnchor:cell.contentView.topAnchor constant:16],
+            [emptyL.bottomAnchor constraintEqualToAnchor:cell.contentView.bottomAnchor constant:-16],
+            [emptyL.leadingAnchor constraintEqualToAnchor:cell.contentView.leadingAnchor constant:16],
+            [emptyL.trailingAnchor constraintEqualToAnchor:cell.contentView.trailingAnchor constant:-16]
+        ]];
         cell.accessoryType = UITableViewCellAccessoryNone;
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         return cell;
@@ -1300,58 +1758,113 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
     NSString *kind = bk[@"kind"] ?: @"auto";
     NSString *symName = @"clock";
     UIColor *symColor = CBNSub();
-    NSString *kindTag = @"自动快照";
+    NSString *kindTag = @"自动";
     if ([kind isEqualToString:@"baseline"]) {
         symName = @"shield.lefthalf.filled";
         symColor = CBNGreen();
-        kindTag = @"原始基线";
+        kindTag = @"基线";
     } else if ([kind isEqualToString:@"manual"]) {
         symName = @"bookmark.fill";
         symColor = CBNBlue();
-        kindTag = @"手动备份";
+        kindTag = @"手动";
     } else if ([kind isEqualToString:@"pre_restore"]) {
         symName = @"clock.arrow.circlepath";
         symColor = [UIColor systemOrangeColor];
-        kindTag = @"恢复前安全点";
+        kindTag = @"安全点";
     }
 
-    cfg.text = bk[@"title"] ?: bk[@"id"] ?: @"备份";
-    cfg.textProperties.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
-    cfg.textProperties.color = CBNInk();
-    cfg.image = [UIImage systemImageNamed:symName withConfiguration:ic];
-    cfg.imageProperties.tintColor = symColor;
+    UIView *badge = SA_MakeIconBadge(symName, symColor, 28.0, 7.0);
+
+    UILabel *tL = [[UILabel alloc] init];
+    tL.text = bk[@"title"] ?: bk[@"id"] ?: @"备份";
+    tL.font = SA_DynamicFont(UIFontTextStyleSubheadline, 15.0, UIFontWeightSemibold);
+    tL.adjustsFontForContentSizeCategory = YES;
+    tL.textColor = CBNInk();
+    tL.numberOfLines = 1;
+    tL.lineBreakMode = NSLineBreakByTruncatingTail;
+    [tL setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+
+    UIView *tagPill = SA_MakeBadgePill(kindTag, symColor, [symColor colorWithAlphaComponent:0.14], NULL);
+    UIStackView *titleRow = [[UIStackView alloc] initWithArrangedSubviews:@[tL, tagPill]];
+    titleRow.axis = UILayoutConstraintAxisHorizontal;
+    titleRow.alignment = UIStackViewAlignmentCenter;
+    titleRow.spacing = 6;
 
     NSString *szStr = [self formatBytes:[bk[@"totalBytes"] unsignedLongLongValue]];
-    NSMutableString *detail = [NSMutableString stringWithFormat:@"%@ · %@ · %@\n软链 %@ · Overlay %@ · 素材 %@",
-        kindTag, bk[@"createdAt"] ?: @"", szStr, bk[@"linkCount"] ?: @0, bk[@"overlayCount"] ?: @0, bk[@"extraFileCount"] ?: @0];
-    NSString *appVer = [bk[@"appVersion"] isKindOfClass:[NSString class]] ? bk[@"appVersion"] : @"";
-    if (appVer.length) [detail appendFormat:@" · v%@", appVer];
-    NSString *hwM = [bk[@"hwMachine"] isKindOfClass:[NSString class]] ? bk[@"hwMachine"] : @"";
-    if (hwM.length) [detail appendFormat:@" · %@", hwM];
-    if ([bk[@"isDirtyBaseline"] boolValue]) [detail appendString:@"\n⚠️ 基线可能已被旧版或工具改动（勿直接依赖）"];
-    if ([bk[@"isLegacyBaseline"] boolValue]) [detail appendString:@" · 旧版基线"];
-    if (![bk[@"hasDirMeta"] boolValue]) [detail appendString:@" · 旧版兼容"];
-    if (![bk[@"canDelete"] boolValue]) [detail appendString:@" · 受保护"];
+    NSMutableString *line1 = [NSMutableString stringWithFormat:@"%@ · %@ · 软链 %@ / OV %@ / 素材 %@",
+        bk[@"createdAt"] ?: @"", szStr, bk[@"linkCount"] ?: @0, bk[@"overlayCount"] ?: @0, bk[@"extraFileCount"] ?: @0];
+    if (![bk[@"canDelete"] boolValue]) [line1 appendString:@" · 受保护"];
 
-    cfg.secondaryText = detail;
-    cfg.secondaryTextProperties.font = [UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
-    cfg.secondaryTextProperties.color = CBNSub();
-    cfg.secondaryTextProperties.numberOfLines = 0;
+    UILabel *sL = [[UILabel alloc] init];
+    sL.text = line1;
+    sL.font = SA_DynamicFont(UIFontTextStyleCaption1, 12.0, UIFontWeightRegular);
+    sL.adjustsFontForContentSizeCategory = YES;
+    sL.textColor = CBNSub();
+    sL.numberOfLines = 2;
 
-    cell.contentConfiguration = cfg;
+    UIStackView *textSt = [[UIStackView alloc] initWithArrangedSubviews:@[titleRow, sL]];
+    textSt.axis = UILayoutConstraintAxisVertical;
+    textSt.spacing = 3;
+    [textSt setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+
+    if ([bk[@"isDirtyBaseline"] boolValue]) {
+        UILabel *warnL = [[UILabel alloc] init];
+        warnL.text = @"⚠️ 基线可能已被旧版改动，勿直接依赖";
+        warnL.font = SA_DynamicFont(UIFontTextStyleCaption1, 11.5, UIFontWeightMedium);
+        warnL.adjustsFontForContentSizeCategory = YES;
+        warnL.textColor = [UIColor systemOrangeColor];
+        warnL.numberOfLines = 1;
+        [textSt addArrangedSubview:warnL];
+    }
+
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[badge, textSt]];
+    row.axis = UILayoutConstraintAxisHorizontal;
+    row.alignment = UIStackViewAlignmentCenter;
+    row.spacing = 12;
+    row.layoutMargins = UIEdgeInsetsMake(10, 14, 10, 8);
+    row.layoutMarginsRelativeArrangement = YES;
+    row.translatesAutoresizingMaskIntoConstraints = NO;
+    [cell.contentView addSubview:row];
+    [NSLayoutConstraint activateConstraints:@[
+        [row.topAnchor constraintEqualToAnchor:cell.contentView.topAnchor],
+        [row.bottomAnchor constraintEqualToAnchor:cell.contentView.bottomAnchor],
+        [row.leadingAnchor constraintEqualToAnchor:cell.contentView.leadingAnchor],
+        [row.trailingAnchor constraintEqualToAnchor:cell.contentView.trailingAnchor]
+    ]];
+
     cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     return cell;
 }
 
-- (void)tableView:(UITableView *)tableView willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)indexPath {
-    cell.backgroundColor = SA_GlassTableCellBg();
-    UIView *selBg = [[UIView alloc] init];
-    selBg.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *tc) {
-        BOOL dark = (tc.userInterfaceStyle == UIUserInterfaceStyleDark);
-        return dark ? [UIColor colorWithWhite:1.0 alpha:0.18] : [UIColor colorWithWhite:0.0 alpha:0.06];
+- (UISwipeActionsConfiguration *)tableView:(UITableView *)tableView trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)indexPath {
+    if (_busy || indexPath.section == 0) return nil;
+    NSDictionary *bk = [self backupForIndexPath:indexPath];
+    if (!bk) return nil;
+    NSString *path = bk[@"path"];
+    NSString *title = bk[@"title"] ?: bk[@"id"] ?: @"备份";
+    UITableViewCell *cell = [tableView cellForRowAtIndexPath:indexPath];
+    __weak typeof(self) ws = self;
+
+    NSMutableArray<UIContextualAction *> *actions = [NSMutableArray array];
+    if ([bk[@"canDelete"] boolValue]) {
+        UIContextualAction *del = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive
+                                                                          title:@"删除"
+                                                                        handler:^(UIContextualAction * _, UIView * _v, void (^done)(BOOL)) {
+            [ws confirmDeleteBackupAtPath:path title:title];
+            done(YES);
+        }];
+        [actions addObject:del];
+    }
+    UIContextualAction *exp = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleNormal
+                                                                      title:@"导出"
+                                                                    handler:^(UIContextualAction * _, UIView * _v, void (^done)(BOOL)) {
+        [ws runExportBackupAtPath:path anchorView:cell];
+        done(YES);
     }];
-    cell.selectedBackgroundView = selBg;
+    exp.backgroundColor = CBNBlue();
+    [actions addObject:exp];
+    return [UISwipeActionsConfiguration configurationWithActions:actions];
 }
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -1371,9 +1884,14 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
     NSString *title = bk[@"title"] ?: bk[@"id"] ?: @"备份";
     UITableViewCell *cell = [tableView cellForRowAtIndexPath:indexPath];
 
-    NSString *msg = [NSString stringWithFormat:@"目录：%@\n时间：%@\n大小：%@\n软链 %@ · Overlay %@ · 素材 %@",
+    NSString *verStr = [bk[@"appVersion"] isKindOfClass:[NSString class]] ? bk[@"appVersion"] : @"";
+    NSString *hwStr = [bk[@"hwMachine"] isKindOfClass:[NSString class]] ? bk[@"hwMachine"] : @"";
+    NSString *metaExtra = (verStr.length || hwStr.length)
+        ? [NSString stringWithFormat:@"\n版本：%@ · 机型：%@", verStr.length ? verStr : @"-", hwStr.length ? hwStr : @"-"]
+        : @"";
+    NSString *msg = [NSString stringWithFormat:@"目录：%@\n时间：%@\n大小：%@\n软链 %@ · Overlay %@ · 素材 %@%@",
         bk[@"id"] ?: @"", bk[@"createdAt"] ?: @"", [self formatBytes:[bk[@"totalBytes"] unsignedLongLongValue]],
-        bk[@"linkCount"] ?: @0, bk[@"overlayCount"] ?: @0, bk[@"extraFileCount"] ?: @0];
+        bk[@"linkCount"] ?: @0, bk[@"overlayCount"] ?: @0, bk[@"extraFileCount"] ?: @0, metaExtra];
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:title message:msg preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) ws = self;
 
@@ -1448,6 +1966,7 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
             if (!s) return;
             [s setBusyState:NO title:nil cancellable:NO];
             [s reloadBackups];
+            SA_HapticNotify(ok ? UINotificationFeedbackTypeSuccess : UINotificationFeedbackTypeError);
             if (ok) {
                 [s showSimpleAlert:@"恢复完成 ✅"
                                msg:[NSString stringWithFormat:@"已还原备份「%@」，恢复前状态已自动保存为 pre_restore_* 安全点。\n\n请【手动关机再开机】使配置生效。", title]];
@@ -1493,7 +2012,7 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
     NSDictionary *compat = [_eng deviceCompatibilityInfo];
     if (![compat[@"canUseOfficialFallback"] boolValue]) {
         [self showSimpleAlert:@"当前机型不支持官方兜底"
-                          msg:[NSString stringWithFormat:@"%@\n\n兜底底稿为 X80 / iPhone 17 / 74.0.2 参数，不适用于非 X80 机型。如需还原请直接点主页「恢复配置」或从下方备份列表还原最早快照。", compat[@"reason"] ?: @"非 X80 机型"]];
+                          msg:[NSString stringWithFormat:@"%@\n\n兜底底稿为 X80 / iPhone 17 / 74.0.2 参数，不适用于非 X80 机型。如需还原请直接点主页「恢复」或从下方备份列表还原最早快照。", compat[@"reason"] ?: @"非 X80 机型"]];
         return;
     }
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"官方纯净底稿（兜底）"
@@ -1588,6 +2107,7 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
             if (!s) return;
             [s setBusyState:NO title:nil cancellable:NO];
             [s reloadBackups];
+            SA_HapticNotify(ok ? UINotificationFeedbackTypeSuccess : UINotificationFeedbackTypeError);
             if (ok) {
                 NSString *okTitle = deep ? @"强力重置完成 ✅" : @"官方兜底恢复完成 ✅";
                 NSString *okMsg = deep

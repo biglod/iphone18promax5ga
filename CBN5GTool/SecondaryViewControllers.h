@@ -19,6 +19,22 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+/// 原生半屏模式选择 Sheet（替代超长透明 UIAlertController）
+@interface ModeSelectSheetController : UIViewController
+- (instancetype)initWithTitle:(NSString *)title
+                    badgeText:(NSString *)badgeText
+                   badgeColor:(UIColor *)badgeColor
+                  summaryText:(NSString *)summaryText
+                  warningText:(nullable NSString *)warningText
+                      options:(NSArray<NSDictionary *> *)options
+                     onSelect:(void (^)(NSString *modeKey))onSelect;
+@end
+
+/// 全局高级选项（聚合 Wi-Fi 保 SA / 5G 图标偏好 / USB 调试通道）
+@interface AdvancedOptionsViewController : UITableViewController
+@property (nonatomic, copy, nullable) void (^onOptionsChanged)(void);
+@end
+
 @interface TextDetailViewController : UIViewController
 - (instancetype)initWithTitle:(NSString *)title reportText:(NSString *)reportText;
 - (instancetype)initWithTitle:(NSString *)title
@@ -27,7 +43,7 @@ NS_ASSUME_NONNULL_BEGIN
                 actionHandler:(nullable void (^)(UIViewController *vc))actionHandler;
 @end
 
-@interface GuideViewController : UITableViewController
+@interface GuideViewController : UITableViewController <UISearchResultsUpdating>
 - (instancetype)initWithInitialTopicId:(nullable NSString *)topicId;
 @end
 

@@ -810,12 +810,12 @@ static void SA_TrimLogFileTail(NSString *path, unsigned long long maxBytes, unsi
 
 + (NSString *)appVersionShort {
     NSString *v = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
-    return v.length ? v : @"1.5.1";
+    return v.length ? v : @"1.5.2";
 }
 
 + (NSString *)appBuildString {
     NSString *b = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleVersion"];
-    return b.length ? b : @"23";
+    return b.length ? b : @"24";
 }
 
 - (void)recordLastOperationSummary:(NSString *)op slot:(nullable NSString *)slot carrierType:(nullable NSString *)cType ok:(BOOL)ok detail:(nullable NSString *)detail {
@@ -1727,6 +1727,187 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
 
 #pragma mark - 只读体检
 
+static NSString *SA_InferMCCFromOverlayName(NSString *path) {
+    if (!path.length) return @"";
+    NSString *code = CBNProfileIdentity(path)[@"code"];
+    if ([code isKindOfClass:[NSString class]] && code.length == 5) return code;
+    static NSRegularExpression *sMccRe;
+    static dispatch_once_t sMccOnce;
+    dispatch_once(&sMccOnce, ^{
+        sMccRe = [NSRegularExpression regularExpressionWithPattern:@"device\\+carrier\\+([0-9]{5})" options:0 error:nil];
+    });
+    NSString *bn = path.lastPathComponent ?: @"";
+    NSTextCheckingResult *mr = [sMccRe firstMatchInString:bn options:0 range:NSMakeRange(0, bn.length)];
+    return mr ? [bn substringWithRange:[mr rangeAtIndex:1]] : @"";
+}
+
+static NSDictionary *SA_EvalOverlaySide(StandaloneEngine *eng,
+                                        NSString *rawAbsPath,
+                                        NSString *expectedCarrierType,
+                                        NSString *priBundleDir,
+                                        NSString *priRel,
+                                        NSString *priAbs,
+                                        NSString *expectedPriVer,
+                                        BOOL allowLegacyMode) {
+    NSString *absPath = SA_NormalizePrivateVar(rawAbsPath);
+    if (!absPath.length) {
+        return @{
+            @"abs": @"", @"name": @"", @"redacted": @"(无)",
+            @"keyCount": @0, @"readable": @NO, @"ready": @NO, @"nonPlist": @NO,
+            @"mode": @"missing", @"carrierType": @"", @"mcc": @"",
+            @"sw": @NO, @"def": @NO, @"sa": @NO, @"nrca": @NO,
+            @"vonr": @NO, @"vonrSup": @NO, @"wifiSA": @NO, @"nrIndicator": @"",
+            @"imsApnOK": @NO, @"carrierDomain": @"", @"priVer": @"", @"priName": @""
+        };
+    }
+    NSString *mcc = SA_InferMCCFromOverlayName(absPath);
+    NSString *sideCarrier = mcc.length ? ([eng carrierTypeFromMCCMNC:mcc] ?: @"") : @"";
+    NSString *redacted = CBNRedactedOverlayName(absPath.lastPathComponent);
+    if (![absPath hasSuffix:@".plist"]) {
+        return @{
+            @"abs": absPath, @"name": absPath.lastPathComponent ?: @"", @"redacted": redacted,
+            @"keyCount": @0, @"readable": @NO, @"ready": @NO, @"nonPlist": @YES,
+            @"mode": @"unreadable", @"carrierType": sideCarrier, @"mcc": mcc,
+            @"sw": @NO, @"def": @NO, @"sa": @NO, @"nrca": @NO,
+            @"vonr": @NO, @"vonrSup": @NO, @"wifiSA": @NO, @"nrIndicator": @"",
+            @"imsApnOK": @NO, @"carrierDomain": @"", @"priVer": @"", @"priName": @""
+        };
+    }
+    NSDictionary *d = [NSDictionary dictionaryWithContentsOfFile:absPath];
+    if (![d isKindOfClass:[NSDictionary class]] || d.count == 0) {
+        return @{
+            @"abs": absPath, @"name": absPath.lastPathComponent ?: @"", @"redacted": redacted,
+            @"keyCount": @0, @"readable": @NO, @"ready": @NO, @"nonPlist": @NO,
+            @"mode": @"unreadable", @"carrierType": sideCarrier, @"mcc": mcc,
+            @"sw": @NO, @"def": @NO, @"sa": @NO, @"nrca": @NO,
+            @"vonr": @NO, @"vonrSup": @NO, @"wifiSA": @NO, @"nrIndicator": @"",
+            @"imsApnOK": @NO, @"carrierDomain": @"", @"priVer": @"", @"priName": @""
+        };
+    }
+    NSString *pn = [d[@"DerPriFileName"] isKindOfClass:[NSString class]] ? d[@"DerPriFileName"] : @"";
+    NSString *pv = [d[@"DerPriFileVersion"] isKindOfClass:[NSString class]] ? d[@"DerPriFileVersion"] : @"";
+    BOOL sw = CBNTrue(d[@"Show5GStandaloneSwitch"]);
+    BOOL def = CBNTrue(d[@"Enable5GStandaloneByDefault"]);
+    BOOL sa = sw || def;
+    NSString *curInd = [d[@"DataIndicatorOverrideForNRMmwave"] isKindOfClass:[NSString class]] ? d[@"DataIndicatorOverrideForNRMmwave"] : @"";
+    BOOL nrca = curInd.length > 0;
+    BOOL vonrSw = CBNTrue(d[@"ShowVoNRSwitch"]);
+    BOOL vonrSup = CBNTrue(d[@"SupportsVoNR"]);
+    BOOL curWifiSA = CBNTrue(d[@"AllowSAOnWiFiAssociation"]);
+    BOOL curApnOK = CBNHasIMSAccessPoint(d[@"apns"]);
+    NSString *curDom = @"";
+    if ([d[@"IMSConfig"] isKindOfClass:[NSDictionary class]] && [d[@"IMSConfig"][@"SIM"] isKindOfClass:[NSDictionary class]]) {
+        id cd = d[@"IMSConfig"][@"SIM"][@"CarrierDomain"];
+        if ([cd isKindOfClass:[NSString class]]) curDom = cd;
+    }
+
+    BOOL priMatch = CBNPriNameMatchesExpected(pn, priBundleDir, priRel, priAbs, expectedCarrierType);
+    if (!priMatch && pn.length > 0 && priAbs.length > 0) {
+        NSString *r1 = [[kOverlayDir stringByAppendingPathComponent:pn] stringByStandardizingPath] ?: @"";
+        NSString *r2 = [[kCBLibDir stringByAppendingPathComponent:pn] stringByStandardizingPath] ?: @"";
+        NSString *r3 = [[kPrefsLinkDir stringByAppendingPathComponent:pn] stringByStandardizingPath] ?: @"";
+        if ([r1 isEqualToString:priAbs] || [r2 isEqualToString:priAbs] || [r3 isEqualToString:priAbs]) priMatch = YES;
+    }
+    BOOL priVerOK = (pv.length > 0 && expectedPriVer.length > 0 && [pv isEqualToString:expectedPriVer]);
+    BOOL roamMatch = ([pn containsString:@"NonPublicNetwork.bundle/"] && [pn hasSuffix:@".der.pri"] && pv.length > 0 && sw && def && vonrSw && vonrSup);
+    BOOL legacySwitchesReady = (allowLegacyMode && sw && def && nrca && vonrSw && vonrSup);
+
+    NSString *mode = @"notReady";
+    BOOL ready = NO;
+    if (priMatch && priVerOK) {
+        mode = @"fullPri";
+        ready = YES;
+    } else if (roamMatch) {
+        mode = @"roam";
+        ready = YES;
+    } else if (legacySwitchesReady) {
+        mode = @"legacy";
+        ready = YES;
+    } else if (priMatch && !pv.length) {
+        mode = @"priVerMissing";
+    }
+
+    return @{
+        @"abs": absPath, @"name": absPath.lastPathComponent ?: @"", @"redacted": redacted,
+        @"keyCount": @(d.count), @"readable": @YES, @"ready": @(ready), @"nonPlist": @NO,
+        @"mode": mode, @"carrierType": sideCarrier, @"mcc": mcc,
+        @"sw": @(sw), @"def": @(def), @"sa": @(sa), @"nrca": @(nrca),
+        @"vonr": @(vonrSw), @"vonrSup": @(vonrSup), @"wifiSA": @(curWifiSA), @"nrIndicator": curInd,
+        @"imsApnOK": @(curApnOK), @"carrierDomain": curDom, @"priVer": pv, @"priName": pn
+    };
+}
+
+static NSDictionary *SA_ClassifyLinkPair(NSDictionary *cpEval, NSDictionary *opEval) {
+    NSString *cpAbs = cpEval[@"abs"] ?: @"";
+    NSString *opAbs = opEval[@"abs"] ?: @"";
+    BOOL cpRead = [cpEval[@"readable"] boolValue];
+    BOOL opRead = [opEval[@"readable"] boolValue];
+    BOOL cpReady = [cpEval[@"ready"] boolValue];
+    BOOL opReady = [opEval[@"ready"] boolValue];
+    BOOL cpNonPlist = [cpEval[@"nonPlist"] boolValue];
+    BOOL opNonPlist = [opEval[@"nonPlist"] boolValue];
+    NSString *cpMode = cpEval[@"mode"] ?: @"missing";
+    NSString *opMode = opEval[@"mode"] ?: @"missing";
+    NSString *cpType = cpEval[@"carrierType"] ?: @"";
+    NSString *opType = opEval[@"carrierType"] ?: @"";
+
+    if ((!cpAbs.length && !opAbs.length) || (cpAbs.length && opAbs.length && [cpAbs isEqualToString:opAbs])) {
+        return @{@"link_state": @"same", @"link_conflict": @NO, @"link_split_ready": @NO, @"link_note": @""};
+    }
+    if ((cpAbs.length > 0) != (opAbs.length > 0)) {
+        BOOL anyReadable = (cpRead || opRead);
+        BOOL anyNonPlist = (cpNonPlist || opNonPlist);
+        return @{
+            @"link_state": @"one_side_missing",
+            @"link_conflict": @(anyReadable || anyNonPlist),
+            @"link_split_ready": @NO,
+            @"link_note": cpAbs.length ? @"operator 软链缺失" : @"carrier 软链缺失"
+        };
+    }
+    if (cpType.length && opType.length && ![cpType isEqualToString:opType]) {
+        return @{@"link_state": @"cross_carrier", @"link_conflict": @YES, @"link_split_ready": @NO, @"link_note": @"主副跨运营商"};
+    }
+    if (!cpRead && !opRead) {
+        return @{
+            @"link_state": @"split_mismatch",
+            @"link_conflict": @(cpNonPlist || opNonPlist),
+            @"link_split_ready": @NO,
+            @"link_note": (cpNonPlist || opNonPlist) ? @"主副软链含非 plist" : @"主副文件均不可读"
+        };
+    }
+    if (!cpRead) {
+        return @{
+            @"link_state": @"split_mismatch", @"link_conflict": @YES, @"link_split_ready": @NO,
+            @"link_note": cpNonPlist ? @"carrier 非 plist" : @"carrier 不可读"
+        };
+    }
+    if (!opRead) {
+        return @{
+            @"link_state": @"split_mismatch", @"link_conflict": @YES, @"link_split_ready": @NO,
+            @"link_note": opNonPlist ? @"operator 非 plist" : @"operator 不可读"
+        };
+    }
+    if (cpReady && opReady) {
+        if ([cpMode isEqualToString:opMode]) {
+            return @{@"link_state": @"split_ready", @"link_conflict": @NO, @"link_split_ready": @YES, @"link_note": @"主副文件不同"};
+        }
+        return @{@"link_state": @"split_mismatch", @"link_conflict": @YES, @"link_split_ready": @NO, @"link_note": @"主副模式不一致"};
+    }
+    if (cpReady && !opReady) {
+        return @{
+            @"link_state": @"split_mismatch", @"link_conflict": @YES, @"link_split_ready": @NO,
+            @"link_note": [opMode isEqualToString:@"priVerMissing"] ? @"operator PRI 未声明" : @"operator 未就绪"
+        };
+    }
+    if (!cpReady && opReady) {
+        return @{
+            @"link_state": @"split_mismatch", @"link_conflict": @YES, @"link_split_ready": @NO,
+            @"link_note": [cpMode isEqualToString:@"priVerMissing"] ? @"carrier PRI 未声明" : @"carrier 未就绪"
+        };
+    }
+    return @{@"link_state": @"split_mismatch", @"link_conflict": @YES, @"link_split_ready": @NO, @"link_note": @"主副均未就绪"};
+}
+
 - (NSDictionary *)statusWithSlot:(NSString *)slot {
     return [self statusWithSlot:slot carrierType:nil];
 }
@@ -1777,143 +1958,93 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
             }
         }
 
-        // 仅核对当前软链（carrier_<S> / operator_<S>）实际指向的 Overlay，不再扫描同目录无关残留旧文件（防止误报「已开启」）
-        NSString *cpAbs = SA_ResolvedLinkAbsPath(cp);
-        NSString *opAbs = SA_ResolvedLinkAbsPath(op);
-        BOOL linkConflict = (cpAbs.length > 0 && opAbs.length > 0
-                             && [cpAbs hasSuffix:@".plist"] && [opAbs hasSuffix:@".plist"]
-                             && ![SA_NormalizePrivateVar(cpAbs) isEqualToString:SA_NormalizePrivateVar(opAbs)]);
-
-        NSMutableOrderedSet<NSString *> *candSet = [NSMutableOrderedSet orderedSet];
-        if (cpAbs.length && [cpAbs hasSuffix:@".plist"]) [candSet addObject:cpAbs];
-        if (opAbs.length && [opAbs hasSuffix:@".plist"]) [candSet addObject:opAbs];
+        // 仅核对当前软链（carrier_<S> / operator_<S>）实际指向目标；双边分别完整评估并核验同运营商与同模式（不提前 break）
+        NSString *cpAbs = SA_NormalizePrivateVar(SA_ResolvedLinkAbsPath(cp));
+        NSString *opAbs = SA_NormalizePrivateVar(SA_ResolvedLinkAbsPath(op));
 
         NSString *priBundleDir = [self priBundleDirNameForCarrierType:cType];
         NSString *priRel = [self priRelPathForCarrierType:cType];
         NSString *priAbsRaw = [self priAbsPathForCarrierType:cType];
         NSString *priAbs = priAbsRaw.length ? ([priAbsRaw stringByStandardizingPath] ?: @"") : @"";
         NSString *expectedPriVer = [self targetPRIVersionForCarrierType:cType];
-
-        BOOL anyOvRead = NO;
-        BOOL foundReady = NO;
-        BOOL priVerMissing = NO;
-        BOOL legacyReady = NO;
-        BOOL roamReady = NO;
-        BOOL wifiSAOn = NO;
-        NSString *nrIndicator = @"";
         NSString *compatModeNow = [self deviceCompatibilityInfo][@"mode"] ?: @"";
         BOOL isLegacyMode = [compatModeNow isEqualToString:@"legacy_overlay_only"];
         BOOL userPickedCompat = [[NSUserDefaults.standardUserDefaults stringForKey:[NSString stringWithFormat:@"last_mode_%@", s]] isEqualToString:@"compat"];
-        NSString *priVer = @"";
-        NSString *priName = @"";
-        NSString *matchedFile = @"";
-        NSString *carrierDomain = @"";
-        BOOL imsApnOK = NO;
-        BOOL saOn = NO, saSwitchOn = NO, saDefaultOn = NO, nrcaOn = NO, vonrOn = NO;
-        NSString *effOvPath = (candSet.count ? candSet.firstObject : ([self planOverlayTargetsForCarrierInfo:info][@"primary"] ?: @""));
+        BOOL allowLegacyMode = (isLegacyMode || [compatModeNow isEqualToString:@"blocked"] || userPickedCompat);
 
-        for (NSString *p in candSet.array) {
-            NSDictionary *d = [NSDictionary dictionaryWithContentsOfFile:p];
-            if (![d isKindOfClass:[NSDictionary class]] || d.count == 0) continue;
-            anyOvRead = YES;
-            NSString *pn = [d[@"DerPriFileName"] isKindOfClass:[NSString class]] ? d[@"DerPriFileName"] : @"";
-            NSString *pv = [d[@"DerPriFileVersion"] isKindOfClass:[NSString class]] ? d[@"DerPriFileVersion"] : @"";
-            BOOL sw = CBNTrue(d[@"Show5GStandaloneSwitch"]);
-            BOOL def = CBNTrue(d[@"Enable5GStandaloneByDefault"]);
-            BOOL sa = sw || def;
-            NSString *curInd = [d[@"DataIndicatorOverrideForNRMmwave"] isKindOfClass:[NSString class]] ? d[@"DataIndicatorOverrideForNRMmwave"] : @"";
-            BOOL nrca = curInd.length > 0;
-            BOOL vonrSw = CBNTrue(d[@"ShowVoNRSwitch"]);
-            BOOL vonrSup = CBNTrue(d[@"SupportsVoNR"]);
-            BOOL curWifiSA = CBNTrue(d[@"AllowSAOnWiFiAssociation"]);
-            BOOL curApnOK = CBNHasIMSAccessPoint(d[@"apns"]);
-            NSString *curDom = @"";
-            if ([d[@"IMSConfig"] isKindOfClass:[NSDictionary class]] && [d[@"IMSConfig"][@"SIM"] isKindOfClass:[NSDictionary class]]) {
-                id cd = d[@"IMSConfig"][@"SIM"][@"CarrierDomain"];
-                if ([cd isKindOfClass:[NSString class]]) curDom = cd;
-            }
+        NSDictionary *cpEval = SA_EvalOverlaySide(self, cpAbs, cType, priBundleDir, priRel, priAbs, expectedPriVer, allowLegacyMode);
+        NSDictionary *opEval = (opAbs.length && [opAbs isEqualToString:cpAbs])
+            ? cpEval
+            : SA_EvalOverlaySide(self, opAbs, cType, priBundleDir, priRel, priAbs, expectedPriVer, allowLegacyMode);
+        NSDictionary *linkInfo = SA_ClassifyLinkPair(cpEval, opEval);
+        NSString *linkState = linkInfo[@"link_state"] ?: @"same";
+        BOOL linkConflict = [linkInfo[@"link_conflict"] boolValue];
+        BOOL linkSplitReady = [linkInfo[@"link_split_ready"] boolValue];
+        NSString *linkNote = linkInfo[@"link_note"] ?: @"";
 
-            BOOL priMatch = CBNPriNameMatchesExpected(pn, priBundleDir, priRel, priAbs, cType);
-            if (!priMatch && pn.length > 0 && priAbs.length > 0) {
-                NSString *r1 = [[kOverlayDir stringByAppendingPathComponent:pn] stringByStandardizingPath] ?: @"";
-                NSString *r2 = [[kCBLibDir stringByAppendingPathComponent:pn] stringByStandardizingPath] ?: @"";
-                NSString *r3 = [[kPrefsLinkDir stringByAppendingPathComponent:pn] stringByStandardizingPath] ?: @"";
-                if ([r1 isEqualToString:priAbs] || [r2 isEqualToString:priAbs] || [r3 isEqualToString:priAbs]) priMatch = YES;
-            }
-            BOOL priVerOK = (pv.length > 0 && [pv isEqualToString:expectedPriVer]);
-            BOOL roamMatch = ([pn containsString:@"NonPublicNetwork.bundle/"] && [pn hasSuffix:@".der.pri"] && pv.length > 0 && sw && def && vonrSw && vonrSup);
-            BOOL legacySwitchesReady = ((isLegacyMode || [compatModeNow isEqualToString:@"blocked"] || userPickedCompat) && sw && def && nrca && vonrSw && vonrSup);
-            if ((priMatch && priVerOK) || roamMatch || legacySwitchesReady) {
-                foundReady = YES;
-                priVerMissing = NO;
-                roamReady = (!(priMatch && priVerOK) && roamMatch);
-                legacyReady = (!(priMatch && priVerOK) && !roamMatch && legacySwitchesReady);
-                // 仅返回实际读到的 PRI 版本，绝不拿预期值冒充实读值
-                priVer = pv.length ? pv : (legacyReady ? @"原生PRI(未声明版本)" : @"未声明");
-                priName = pn.length ? pn : @"原生PRI";
-                matchedFile = p.lastPathComponent;
-                saOn = sa;
-                saSwitchOn = sw;
-                saDefaultOn = def;
-                nrcaOn = nrca;
-                vonrOn = vonrSw;
-                wifiSAOn = curWifiSA;
-                nrIndicator = curInd;
-                imsApnOK = curApnOK;
-                carrierDomain = curDom;
-                effOvPath = p;
-                break;
-            } else if (priMatch && !pv.length) {
-                priVerMissing = YES;
-                priVer = @"未声明";
-                priName = pn;
-                matchedFile = p.lastPathComponent;
-                saOn = sa;
-                saSwitchOn = sw;
-                saDefaultOn = def;
-                nrcaOn = nrca;
-                vonrOn = vonrSw;
-                wifiSAOn = curWifiSA;
-                nrIndicator = curInd;
-                imsApnOK = curApnOK;
-                carrierDomain = curDom;
-                effOvPath = p;
-            } else if (effOvPath.length == 0 || [p isEqualToString:effOvPath]) {
-                priVer = pv.length ? pv : @"未声明";
-                priName = pn.length ? pn : @"系统默认 PRI";
-                saOn = sa;
-                saSwitchOn = sw;
-                saDefaultOn = def;
-                nrcaOn = nrca;
-                vonrOn = vonrSw;
-                wifiSAOn = curWifiSA;
-                nrIndicator = curInd;
-                imsApnOK = curApnOK;
-                carrierDomain = curDom;
-                effOvPath = p;
-            }
-        }
+        BOOL cpRead = [cpEval[@"readable"] boolValue];
+        BOOL opRead = [opEval[@"readable"] boolValue];
+        BOOL cpReady = [cpEval[@"ready"] boolValue];
+        BOOL opReady = [opEval[@"ready"] boolValue];
+        NSString *cpMode = cpEval[@"mode"] ?: @"missing";
+        NSString *opMode = opEval[@"mode"] ?: @"missing";
 
-        BOOL ovReadable = anyOvRead;
+        NSDictionary *effSide = nil;
+        if (cpReady) effSide = cpEval;
+        else if (opReady) effSide = opEval;
+        else if ([cpMode isEqualToString:@"priVerMissing"]) effSide = cpEval;
+        else if ([opMode isEqualToString:@"priVerMissing"]) effSide = opEval;
+        else if (cpRead) effSide = cpEval;
+        else if (opRead) effSide = opEval;
+
+        BOOL ovReadable = (cpRead || opRead);
+        BOOL foundReady = (cpReady || opReady);
+        BOOL priVerMissing = (!foundReady && ([cpMode isEqualToString:@"priVerMissing"] || [opMode isEqualToString:@"priVerMissing"]));
         BOOL configLooksReady = (ovReadable && foundReady && !linkConflict);
+        NSString *effMode = effSide[@"mode"] ?: @"";
+        BOOL roamReady = (configLooksReady && [effMode isEqualToString:@"roam"]);
+        BOOL legacyReady = (configLooksReady && [effMode isEqualToString:@"legacy"]);
+
+        BOOL saOn = [effSide[@"sa"] boolValue];
+        BOOL saSwitchOn = [effSide[@"sw"] boolValue];
+        BOOL saDefaultOn = [effSide[@"def"] boolValue];
+        BOOL nrcaOn = [effSide[@"nrca"] boolValue];
+        BOOL vonrOn = [effSide[@"vonr"] boolValue];
+        BOOL wifiSAOn = [effSide[@"wifiSA"] boolValue];
+        BOOL imsApnOK = [effSide[@"imsApnOK"] boolValue];
+        NSString *nrIndicator = effSide[@"nrIndicator"] ?: @"";
+        NSString *carrierDomain = effSide[@"carrierDomain"] ?: @"";
+        NSString *rawPv = effSide[@"priVer"] ?: @"";
+        NSString *rawPn = effSide[@"priName"] ?: @"";
+        NSString *matchedFile = foundReady ? (effSide[@"name"] ?: @"") : (priVerMissing ? (effSide[@"name"] ?: @"") : @"");
+        NSString *effOvPath = (effSide && [(NSString *)effSide[@"abs"] length])
+            ? effSide[@"abs"]
+            : (cpAbs.length ? cpAbs : (opAbs.length ? opAbs : ([self planOverlayTargetsForCarrierInfo:info][@"primary"] ?: @"")));
+
+        // 仅返回实际读到的 PRI 版本，绝不拿预期值冒充实读值
+        NSString *priVer = ovReadable
+            ? (rawPv.length ? rawPv : (legacyReady ? @"原生PRI(未声明版本)" : @"未声明"))
+            : @"未读取(需授权)";
+        NSString *priName = ovReadable
+            ? (rawPn.length ? rawPn : (foundReady ? @"原生PRI" : @"系统默认 PRI"))
+            : @"未读取(需授权)";
+
         NSString *summary = nil;
         if (linkConflict) {
-            summary = [NSString stringWithFormat:@"%@ 主/副软链不一致（卡 %@ · 请核对）", info[@"title"], s];
+            summary = [NSString stringWithFormat:@"%@ 主/副软链异常（卡 %@ · %@）", info[@"title"], s, linkNote.length ? linkNote : @"请核对"];
         } else if (configLooksReady) {
             if (roamReady) {
-                summary = [NSString stringWithFormat:@"港澳漫游 5G SA 已开启（卡 %@）", s];
+                summary = [NSString stringWithFormat:@"港澳漫游 5G SA 已开启（卡 %@%@）", s, linkSplitReady ? @" · 主副文件不同" : @""];
             } else if (legacyReady) {
-                summary = [NSString stringWithFormat:@"%@ 兼容模式已开启（卡 %@ · 保留原生 PRI）", info[@"title"], s];
+                summary = [NSString stringWithFormat:@"%@ 兼容模式已开启（卡 %@ · 保留原生 PRI%@）", info[@"title"], s, linkSplitReady ? @" · 主副文件不同" : @""];
             } else {
-                summary = [NSString stringWithFormat:@"%@ 5G/5GA 配置已开启（卡 %@）", info[@"title"], s];
+                summary = [NSString stringWithFormat:@"%@ 5G/5GA 配置已开启（卡 %@%@）", info[@"title"], s, linkSplitReady ? @" · 主副文件不同" : @""];
             }
         } else if (ovReadable && priVerMissing) {
             summary = [NSString stringWithFormat:@"%@ 检测到工具配置（卡 %@ · PRI 版本未声明，请核对）", info[@"title"], s];
         } else if (ovReadable) {
             summary = [NSString stringWithFormat:@"%@ 当前为系统原生配置（卡 %@）", info[@"title"], s];
         } else {
-            priVer = @"未读取(需授权)";
-            priName = @"未读取(需授权)";
             summary = [NSString stringWithFormat:@"%@ 状态待读取（未获读取权限，未判定为未开启）", info[@"title"]];
         }
 
@@ -1924,18 +2055,37 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
         NSUInteger lockTotal = SA_ManagedLockDirs().count;
         BOOL writtenFullPri = (foundReady && isLegacyMode && !legacyReady && !roamReady);
         NSString *priHint = writtenFullPri ? @"全量实验" : (isLegacyMode ? @"保留原生" : (roamReady ? @"来自 NonPublicNetwork" : [NSString stringWithFormat:@"预期 %@", expectedPriVer]));
-        [rep appendFormat:@"══ 状态体检报告 ══\n卡槽：卡 %@\n运营商：%@（主用码 %@，SIM 上报 %@）\nOverlay 是否成功读取：%@\n是否已开启本工具配置：%@\n生效文件：%@（版本 %@）\n  主/副软链一致：%@\n  PRI 版本：%@（%@）\n  PRI 路径：%@\n  独立 5G 开关（Show5GStandaloneSwitch）：%@\n  SA 默认开启（Enable5GStandaloneByDefault）：%@\n  SA on Wi-Fi（AllowSAOnWiFiAssociation）：%@\n  5G 图标（DataIndicatorOverrideForNRMmwave）：%@\n  VoNR 开关：%@\n  IMS APN：%@\n  IMS CarrierDomain：%@\n软链存在数（仅供参考）：%ld/4\n防回写目录锁：%ld/%lu\n",
+        NSString *readyText = configLooksReady
+            ? (linkSplitReady ? @"是（主副指向不同文件，均已就绪）" : @"是")
+            : (linkConflict ? [NSString stringWithFormat:@"否（%@）", linkNote.length ? linkNote : @"主/副软链异常"]
+               : (priVerMissing ? @"待核对（PRI 版本未声明）" : (ovReadable ? @"否" : @"未知(未读到)")));
+        NSString *linkStateText = linkSplitReady
+            ? @"均已就绪（主副指向不同文件）"
+            : (linkConflict ? [NSString stringWithFormat:@"异常（%@）", linkNote.length ? linkNote : @"主副不一致"]
+               : ([linkState isEqualToString:@"same"] ? @"一致" : (linkNote.length ? linkNote : linkState)));
+        [rep appendFormat:@"══ 状态体检报告 ══\n卡槽：卡 %@\n运营商：%@（主用码 %@，SIM 上报 %@）\nOverlay 是否成功读取：%@\n是否已开启本工具配置：%@\n生效文件：%@（版本 %@）\n  主/副软链状态：%@\n  PRI 版本：%@（%@）\n  PRI 路径：%@\n  独立 5G 开关（Show5GStandaloneSwitch）：%@\n  SA 默认开启（Enable5GStandaloneByDefault）：%@\n  SA on Wi-Fi（AllowSAOnWiFiAssociation）：%@\n  5G 图标（DataIndicatorOverrideForNRMmwave）：%@\n  VoNR 开关：%@\n  IMS APN：%@\n  IMS CarrierDomain：%@\n软链存在数（仅供参考）：%ld/4\n防回写目录锁：%ld/%lu\n",
             s, info[@"title"], info[@"mccmnc"], [(NSString *)info[@"simMCCMNC"] length] ? info[@"simMCCMNC"] : @"未读到",
             ovReadable ? @"是" : @"否（沙盒权限未开，非判定未开启）",
-            configLooksReady ? @"是" : (linkConflict ? @"否（主/副软链冲突）" : (priVerMissing ? @"待核对（PRI 版本未声明）" : (ovReadable ? @"否" : @"未知(未读到)"))),
+            readyText,
             redactedEff, ovVer.length ? ovVer : @"未知",
-            linkConflict ? @"否（carrier 与 operator 指向不同文件）" : @"是",
+            linkStateText,
             priVer, priHint, priName,
             saSwitchOn ? @"开" : @"关/隐藏", saDefaultOn ? @"开" : @"关",
             wifiSAOn ? @"开" : @"关", nrIndicator.length ? nrIndicator : @"无", vonrOn ? @"开" : @"关/未开",
             ovReadable ? (imsApnOK ? @"有" : @"未在 Overlay 中声明") : @"未知",
             carrierDomain.length ? carrierDomain : @"(自动/未硬编码)",
             (long)linkOK, (long)lockedDirs, (unsigned long)lockTotal];
+        if (![cpAbs isEqualToString:opAbs] && (cpAbs.length || opAbs.length)) {
+            [rep appendFormat:@"  双边核对：\n    carrier_%@：%@ | mode=%@ | PRI=%@ | SA=%@/%@ VoNR=%@/%@ NR=%@\n    operator_%@：%@ | mode=%@ | PRI=%@ | SA=%@/%@ VoNR=%@/%@ NR=%@\n",
+                s, cpEval[@"redacted"], cpMode, [(NSString *)cpEval[@"priVer"] length] ? cpEval[@"priVer"] : @"-",
+                [cpEval[@"sw"] boolValue] ? @"开" : @"关", [cpEval[@"def"] boolValue] ? @"开" : @"关",
+                [cpEval[@"vonr"] boolValue] ? @"开" : @"关", [cpEval[@"vonrSup"] boolValue] ? @"开" : @"关",
+                [(NSString *)cpEval[@"nrIndicator"] length] ? cpEval[@"nrIndicator"] : @"-",
+                s, opEval[@"redacted"], opMode, [(NSString *)opEval[@"priVer"] length] ? opEval[@"priVer"] : @"-",
+                [opEval[@"sw"] boolValue] ? @"开" : @"关", [opEval[@"def"] boolValue] ? @"开" : @"关",
+                [opEval[@"vonr"] boolValue] ? @"开" : @"关", [opEval[@"vonrSup"] boolValue] ? @"开" : @"关",
+                [(NSString *)opEval[@"nrIndicator"] length] ? opEval[@"nrIndicator"] : @"-"];
+        }
         [rep appendString:@"\n── 软链详情 ──\n"];
         for (NSString *l in linkDetails) [rep appendFormat:@"%@\n", l];
         [rep appendString:@"\n── 目录权限 ──\n"];
@@ -1950,6 +2100,9 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
             @"sa_on_wifi": @(wifiSAOn),
             @"nr_indicator": nrIndicator,
             @"link_conflict": @(linkConflict),
+            @"link_state": linkState,
+            @"link_split_ready": @(linkSplitReady),
+            @"link_note": linkNote,
             @"ims_apn_ok": @(imsApnOK),
             @"carrier_domain": carrierDomain,
             @"ov_readable": @(ovReadable),
@@ -5305,37 +5458,53 @@ static BOOL SA_SafeSymlink(NSString *linkPath, NSString *targetPath, NSString **
         [sum appendFormat:@"最近操作：%@\n", one];
     }
 
+    NSString *diagCompatMode = compat[@"mode"] ?: @"";
+    BOOL diagIsLegacy = [diagCompatMode isEqualToString:@"legacy_overlay_only"] || [diagCompatMode isEqualToString:@"blocked"];
     NSMutableSet<NSString *> *activeCarriers = [NSMutableSet set];
     NSMutableString *slotDetail = [NSMutableString string];
     for (NSString *s in @[@"1", @"2"]) {
         NSString *autoT = [self carrierTypeForSlotAuto:s];
         if ([@[@"cmcc", @"unicom", @"cuniq", @"singtel", @"telecom", @"cbn"] containsObject:autoT]) [activeCarriers addObject:autoT];
         NSArray *links5 = [self linkPathsForSlot:s];
-        NSString *cpAbs = SA_ResolvedLinkAbsPath(links5[2]) ?: @"";
-        NSString *opAbs = SA_ResolvedLinkAbsPath(links5[3]) ?: @"";
+        NSString *cpAbs = SA_NormalizePrivateVar(SA_ResolvedLinkAbsPath(links5[2]));
+        NSString *opAbs = SA_NormalizePrivateVar(SA_ResolvedLinkAbsPath(links5[3]));
         NSString *cbAbs = SA_ResolvedLinkAbsPath(links5[0]) ?: @"";
-        BOOL linkConflict = (cpAbs.length > 0 && opAbs.length > 0
-                             && [cpAbs hasSuffix:@".plist"] && [opAbs hasSuffix:@".plist"]
-                             && ![SA_NormalizePrivateVar(cpAbs) isEqualToString:SA_NormalizePrivateVar(opAbs)]);
-        NSDictionary *cpD = (cpAbs.length && [cpAbs hasSuffix:@".plist"]) ? [NSDictionary dictionaryWithContentsOfFile:cpAbs] : nil;
-        NSString *dom = @"-";
-        if ([cpD[@"IMSConfig"] isKindOfClass:[NSDictionary class]] && [cpD[@"IMSConfig"][@"SIM"] isKindOfClass:[NSDictionary class]]) {
-            NSString *cd = cpD[@"IMSConfig"][@"SIM"][@"CarrierDomain"];
-            if ([cd isKindOfClass:[NSString class]] && cd.length) dom = cd;
-        }
-        NSString *priV = cpD[@"DerPriFileVersion"] ?: @"-";
-        NSString *priN = [cpD[@"DerPriFileName"] isKindOfClass:[NSString class]] ? [(NSString *)cpD[@"DerPriFileName"] lastPathComponent] : @"-";
-        NSString *cpShown = cpAbs.length ? CBNRedactedOverlayName(cpAbs.lastPathComponent) : @"(无)";
-        NSString *opShown = opAbs.length ? CBNRedactedOverlayName(opAbs.lastPathComponent) : @"(无)";
-        BOOL apnOK = cpD ? CBNHasIMSAccessPoint(cpD[@"apns"]) : NO;
+        NSString *priBundleDir = [self priBundleDirNameForCarrierType:autoT];
+        NSString *priRel = [self priRelPathForCarrierType:autoT];
+        NSString *priAbsRaw = [self priAbsPathForCarrierType:autoT];
+        NSString *priAbs = priAbsRaw.length ? ([priAbsRaw stringByStandardizingPath] ?: @"") : @"";
+        NSString *expectedPriVer = [self targetPRIVersionForCarrierType:autoT];
+        BOOL userPickedCompat = [[NSUserDefaults.standardUserDefaults stringForKey:[NSString stringWithFormat:@"last_mode_%@", s]] isEqualToString:@"compat"];
+        BOOL allowLegacyMode = (diagIsLegacy || userPickedCompat);
+        NSDictionary *cpEval = SA_EvalOverlaySide(self, cpAbs, autoT, priBundleDir, priRel, priAbs, expectedPriVer, allowLegacyMode);
+        NSDictionary *opEval = (opAbs.length && [opAbs isEqualToString:cpAbs])
+            ? cpEval
+            : SA_EvalOverlaySide(self, opAbs, autoT, priBundleDir, priRel, priAbs, expectedPriVer, allowLegacyMode);
+        NSDictionary *linkInfo = SA_ClassifyLinkPair(cpEval, opEval);
+        BOOL linkConflict = [linkInfo[@"link_conflict"] boolValue];
+        BOOL linkSplitReady = [linkInfo[@"link_split_ready"] boolValue];
+        NSString *linkNote = linkInfo[@"link_note"] ?: @"";
+        NSDictionary *cpD = ([cpEval[@"readable"] boolValue] && [cpAbs hasSuffix:@".plist"]) ? [NSDictionary dictionaryWithContentsOfFile:cpAbs] : nil;
+        NSString *dom = [(NSString *)cpEval[@"carrierDomain"] length] ? cpEval[@"carrierDomain"] : @"-";
+        NSString *priV = [(NSString *)cpEval[@"priVer"] length] ? cpEval[@"priVer"] : @"-";
+        NSString *priN = [(NSString *)cpEval[@"priName"] length] ? [(NSString *)cpEval[@"priName"] lastPathComponent] : @"-";
+        NSString *cpShown = cpEval[@"redacted"] ?: @"(无)";
+        NSString *opShown = opEval[@"redacted"] ?: @"(无)";
+        BOOL apnOK = [cpEval[@"imsApnOK"] boolValue];
+        NSString *sumLinkTag = linkSplitReady
+            ? @" | 均已就绪(主副指向不同文件)"
+            : (linkConflict ? [NSString stringWithFormat:@" | ⚠️%@", linkNote.length ? linkNote : @"主副软链异常"] : @"");
+        NSString *detailLinkTag = linkSplitReady
+            ? @" (均已就绪，主副指向不同文件)"
+            : (linkConflict ? [NSString stringWithFormat:@" (⚠️%@)", linkNote.length ? linkNote : @"与 carrier 不一致"] : @"");
         [sum appendFormat:@"卡%@：%@ | %@ | PRI=%@(%@) | 键=%lu | SA=%@/%@ VoNR=%@/%@ WiFiSA=%@ NR=%@ | IMS=%@%@\n",
             s, autoT, cpShown,
-            priV, priN, (unsigned long)cpD.count,
+            priV, priN, (unsigned long)[cpEval[@"keyCount"] unsignedIntegerValue],
             cpD[@"Show5GStandaloneSwitch"] ?: @"-", cpD[@"Enable5GStandaloneByDefault"] ?: @"-",
             cpD[@"ShowVoNRSwitch"] ?: @"-", cpD[@"SupportsVoNR"] ?: @"-",
             cpD[@"AllowSAOnWiFiAssociation"] ?: @"-",
             cpD[@"DataIndicatorOverrideForNRMmwave"] ?: @"-", dom,
-            linkConflict ? @" | ⚠️主副软链不一致" : @""];
+            sumLinkTag];
 
         [slotDetail appendFormat:@"── 卡 %@（自动识别=%@）──\n", s, autoT];
         [slotDetail appendFormat:@"  CarrierBundle -> %@\n  OperatorBundle -> %@\n  carrier_%@ -> %@\n  operator_%@ -> %@%@\n",
@@ -5343,8 +5512,8 @@ static BOOL SA_SafeSymlink(NSString *linkPath, NSString *targetPath, NSString **
             CBNRedactedOverlayName((SA_ResolvedLinkAbsPath(links5[1]) ?: @"(无)").lastPathComponent),
             s, cpShown,
             s, opShown,
-            linkConflict ? @" (⚠️与 carrier 不一致)" : @""];
-        if (cpD) {
+            detailLinkTag];
+        if ([cpEval[@"readable"] boolValue]) {
             id rawSims = cpD[@"SupportedSIMs"];
             NSString *simsShown = @"(无)";
             if ([rawSims isKindOfClass:[NSArray class]]) {
@@ -5361,16 +5530,26 @@ static BOOL SA_SafeSymlink(NSString *linkPath, NSString *targetPath, NSString **
                 NSRange rr = [sv rangeOfString:@"_ID-"];
                 simsShown = (rr.location != NSNotFound) ? [NSString stringWithFormat:@"%@_ID-(已隐藏)", [sv substringToIndex:rr.location]] : sv;
             }
-            [slotDetail appendFormat:@"  carrier_%@ 键数=%lu | PRI=%@ | %@ | IMS APN=%@\n  SupportedSIMs=%@ | IMS=%@\n",
-                s, (unsigned long)cpD.count, priV, priN, apnOK ? @"有" : @"未声明",
+            [slotDetail appendFormat:@"  carrier_%@ mode=%@ 键数=%lu | PRI=%@ | %@ | SA=%@/%@ VoNR=%@/%@ NR=%@ | IMS APN=%@\n  SupportedSIMs=%@ | IMS=%@\n",
+                s, cpEval[@"mode"] ?: @"-", (unsigned long)[cpEval[@"keyCount"] unsignedIntegerValue], priV, priN,
+                [cpEval[@"sw"] boolValue] ? @"开" : @"关", [cpEval[@"def"] boolValue] ? @"开" : @"关",
+                [cpEval[@"vonr"] boolValue] ? @"开" : @"关", [cpEval[@"vonrSup"] boolValue] ? @"开" : @"关",
+                [(NSString *)cpEval[@"nrIndicator"] length] ? cpEval[@"nrIndicator"] : @"-",
+                apnOK ? @"有" : @"未声明",
                 simsShown, dom];
         }
-        if (opAbs.length && ![opAbs isEqualToString:cpAbs] && [opAbs hasSuffix:@".plist"]) {
-            NSDictionary *opD = [NSDictionary dictionaryWithContentsOfFile:opAbs];
-            if (opD) {
-                [slotDetail appendFormat:@"  operator_%@ 键数=%lu | PRI=%@ | %@\n",
-                    s, (unsigned long)opD.count, opD[@"DerPriFileVersion"] ?: @"-",
-                    [opD[@"DerPriFileName"] isKindOfClass:[NSString class]] ? [(NSString *)opD[@"DerPriFileName"] lastPathComponent] : @"-"];
+        if (opAbs.length && ![opAbs isEqualToString:cpAbs]) {
+            if ([opEval[@"readable"] boolValue]) {
+                NSString *opPriN = [(NSString *)opEval[@"priName"] length] ? [(NSString *)opEval[@"priName"] lastPathComponent] : @"-";
+                [slotDetail appendFormat:@"  operator_%@ mode=%@ 键数=%lu | PRI=%@ | %@ | SA=%@/%@ VoNR=%@/%@ NR=%@\n",
+                    s, opEval[@"mode"] ?: @"-", (unsigned long)[opEval[@"keyCount"] unsignedIntegerValue],
+                    [(NSString *)opEval[@"priVer"] length] ? opEval[@"priVer"] : @"-", opPriN,
+                    [opEval[@"sw"] boolValue] ? @"开" : @"关", [opEval[@"def"] boolValue] ? @"开" : @"关",
+                    [opEval[@"vonr"] boolValue] ? @"开" : @"关", [opEval[@"vonrSup"] boolValue] ? @"开" : @"关",
+                    [(NSString *)opEval[@"nrIndicator"] length] ? opEval[@"nrIndicator"] : @"-"];
+            } else {
+                [slotDetail appendFormat:@"  operator_%@ mode=%@（%@）\n",
+                    s, opEval[@"mode"] ?: @"-", [opEval[@"nonPlist"] boolValue] ? @"非 plist 目标" : @"不可读或空文件"];
             }
         }
     }

@@ -30,9 +30,14 @@ NS_ASSUME_NONNULL_BEGIN
                      onSelect:(void (^)(NSString *modeKey))onSelect;
 @end
 
-/// 全局高级选项（聚合 Wi-Fi 保 SA / 5G 图标偏好 / USB 调试通道）
-@interface AdvancedOptionsViewController : UITableViewController
+/// Tab 2「工具」页（收拢排障工具、备份与恢复、保护与日常开关、开发者调试、关于与支持）
+@interface ToolsViewController : UITableViewController
+@property (nonatomic, readonly) BOOL isOperationBusy;
+@property (nonatomic, copy, nullable) BOOL (^isHomeBusy)(void);
 @property (nonatomic, copy, nullable) void (^onOptionsChanged)(void);
+- (void)openGuideTopic:(nullable NSString *)topicId;
+- (void)openLogs;
++ (UIViewController *)makeLicenseViewController;
 @end
 
 @interface TextDetailViewController : UIViewController
@@ -48,6 +53,7 @@ NS_ASSUME_NONNULL_BEGIN
 @end
 
 @interface DonateViewController : UIViewController
++ (void)presentSheetFromViewController:(UIViewController *)vc;
 @end
 
 @interface LogsViewController : UIViewController

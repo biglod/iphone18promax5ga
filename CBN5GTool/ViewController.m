@@ -62,6 +62,7 @@
 @implementation ViewController {
     StandaloneEngine *eng;
     dispatch_queue_t workQueue;
+    SA_AmbientBackdropView *_backdrop;
     UIScrollView *_scrollView;
     UIRefreshControl *_refreshControl;
     UIStackView *_rootStack;
@@ -173,11 +174,13 @@
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
+    [_backdrop startAmbientMotion];
     _networkInfo.delegate = self;
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(onRadioChange:)
         name:CTServiceRadioAccessTechnologyDidChangeNotification object:nil];
     [self updateRadioLabel];
     [self syncMenusFromExternalPreferences];
+    if (_lastCompat) [self applyCompatInfo:_lastCompat];
     [self startStatusTimer];
     __weak typeof(self) ws = self;
     dispatch_async(workQueue, ^{ [ws refreshBothSlotsReadOnly]; });
@@ -185,6 +188,7 @@
 
 - (void)viewWillDisappear:(BOOL)animated {
     [super viewWillDisappear:animated];
+    [_backdrop stopAmbientMotion];
     _networkInfo.delegate = nil;
     [[NSNotificationCenter defaultCenter] removeObserver:self name:CTServiceRadioAccessTechnologyDidChangeNotification object:nil];
     [_statusTimer invalidate];
@@ -213,7 +217,7 @@
     if (!_devicePill) return;
     NSString *dev = _deviceModeLabel.text ?: @"机型检测中";
     _devicePill.accessibilityLabel = [NSString stringWithFormat:@"%@，当前蜂窝制式：%@", dev, radioFull ?: @"未知"];
-    _devicePill.accessibilityHint = @"点击查看设备与基带详情";
+    _devicePill.accessibilityHint = @"点击直接切换首选模式或查看机型详情";
 }
 
 - (void)onRadioChange:(NSNotification *)note {
@@ -301,6 +305,9 @@
 #pragma mark - 首页布局（精确算高：6.1" 844/852pt 一屏全见）
 
 - (void)buildHomeUI {
+    // 轻量柔和光晕底（仅装在 Tab 1 与 Tab 2 根页，让全量 Liquid Glass 有光可折）
+    _backdrop = SA_InstallAmbientBackdrop(self.view);
+
     _scrollView = [[UIScrollView alloc] init];
     _scrollView.backgroundColor = [UIColor clearColor];
     _scrollView.alwaysBounceVertical = YES;
@@ -322,16 +329,17 @@
 
     _rootStack = [[UIStackView alloc] init];
     _rootStack.axis = UILayoutConstraintAxisVertical;
-    _rootStack.spacing = 8;
+    _rootStack.spacing = 6;
     _rootStack.translatesAutoresizingMaskIntoConstraints = NO;
     [_scrollView addSubview:_rootStack];
     [NSLayoutConstraint activateConstraints:@[
         [_rootStack.topAnchor constraintEqualToAnchor:_scrollView.contentLayoutGuide.topAnchor constant:6],
-        [_rootStack.bottomAnchor constraintEqualToAnchor:_scrollView.contentLayoutGuide.bottomAnchor constant:-6],
+        [_rootStack.bottomAnchor constraintEqualToAnchor:_scrollView.contentLayoutGuide.bottomAnchor constant:-8],
         [_rootStack.leadingAnchor constraintEqualToAnchor:_scrollView.frameLayoutGuide.leadingAnchor constant:16],
         [_rootStack.trailingAnchor constraintEqualToAnchor:_scrollView.frameLayoutGuide.trailingAnchor constant:-16]
     ]];
 
+    // 精确按用户指定顺序：顶部可选模式胶囊 → 卡 1 → 卡 2 → 独立「请作者喝奶茶」赞赏条 → 赞助商原图海报 → 底部独立署名与协议
     [_rootStack addArrangedSubview:[self buildDeviceModePill]];
     [self applyCompatInfo:[eng deviceCompatibilityInfo]];
     [self updateRadioLabel];
@@ -341,23 +349,25 @@
     [_rootStack addArrangedSubview:_box1.cardView];
     [_rootStack addArrangedSubview:_box2.cardView];
 
+    [_rootStack addArrangedSubview:[self buildDonatePill]];
+
     UIView *sponsorCard = [self buildSponsorPosterCard];
     if (sponsorCard) [_rootStack addArrangedSubview:sponsorCard];
 
-    [_rootStack addArrangedSubview:[self buildCompactDonateLicenseBar]];
+    [_rootStack addArrangedSubview:[self buildFooterAttribution]];
 }
 
 - (SimCardBox *)buildOneCardView:(NSString *)slot {
     SimCardBox *box = [SimCardBox new];
-    SA_GlassCard *card = [[SA_GlassCard alloc] initWithRadius:18.0 interactive:NO];
+    SA_GlassCard *card = [[SA_GlassCard alloc] initWithRadius:18.0 interactive:YES];
     card.translatesAutoresizingMaskIntoConstraints = NO;
     box.cardView = card;
 
     UIStackView *st = [[UIStackView alloc] init];
     st.axis = UILayoutConstraintAxisVertical;
-    st.spacing = 5;
+    st.spacing = 4;
     st.alignment = UIStackViewAlignmentFill;
-    st.layoutMargins = UIEdgeInsetsMake(11, 14, 11, 14);
+    st.layoutMargins = UIEdgeInsetsMake(9, 14, 9, 14);
     st.layoutMarginsRelativeArrangement = YES;
     st.translatesAutoresizingMaskIntoConstraints = NO;
     [card.contentView addSubview:st];
@@ -491,22 +501,21 @@
     [st addArrangedSubview:stRow];
     [st setCustomSpacing:1 afterView:stRow];
 
-    // 行 3：紧凑副行 1 行（版本 · 独立5G · VoNR [· 主副文件不同]）
+    // 行 3：紧凑副行 1 行（初始占位空格防首次加载跳动）
     UILabel *subL = [[UILabel alloc] init];
-    subL.text = @"";
-    subL.font = SA_DynamicFont(UIFontTextStyleCaption1, 12.0, UIFontWeightRegular);
+    subL.text = @" ";
+    subL.font = SA_DynamicFont(UIFontTextStyleCaption1, 11.5, UIFontWeightRegular);
     subL.adjustsFontForContentSizeCategory = YES;
     subL.textColor = CBNSub();
     subL.numberOfLines = 1;
     subL.adjustsFontSizeToFitWidth = YES;
     subL.minimumScaleFactor = 0.85;
-    [subL.heightAnchor constraintGreaterThanOrEqualToConstant:16].active = YES;
-    subL.hidden = YES;
+    [subL.heightAnchor constraintGreaterThanOrEqualToConstant:15].active = YES;
     box.subStatusLabel = subL;
     [st addArrangedSubview:subL];
-    [st setCustomSpacing:8 afterView:subL];
+    [st setCustomSpacing:6 afterView:subL];
 
-    // 行 4：主按钮「开启 5G/5GA」（62% 宽）+ 次按钮「恢复」（38% 宽），高 42pt
+    // 行 4：主按钮「开启 5G/5GA」（62% 宽）+ 次按钮「恢复」（38% 宽），原生 Liquid Glass 按钮高 40pt
     UIStackView *btnRow = [[UIStackView alloc] init];
     btnRow.axis = UILayoutConstraintAxisHorizontal;
     btnRow.spacing = 9;
@@ -514,13 +523,13 @@
     btnRow.translatesAutoresizingMaskIntoConstraints = NO;
 
     UIButton *bInst = MKCfgBtn(@"开启 5G/5GA", @"bolt.fill", YES, CBNBlue(), [UIColor whiteColor], 14.5);
-    [bInst.heightAnchor constraintEqualToConstant:42].active = YES;
+    [bInst.heightAnchor constraintEqualToConstant:40].active = YES;
     bInst.tag = [slot isEqualToString:@"1"] ? 201 : 202;
     [bInst addTarget:self action:@selector(onInstallTapped:) forControlEvents:UIControlEventTouchUpInside];
     box.installBtn = bInst;
 
     UIButton *bRest = MKSecondaryBtn(@"恢复", @"arrow.counterclockwise", 14.5);
-    [bRest.heightAnchor constraintEqualToConstant:42].active = YES;
+    [bRest.heightAnchor constraintEqualToConstant:40].active = YES;
     bRest.tag = [slot isEqualToString:@"1"] ? 301 : 302;
     [bRest addTarget:self action:@selector(onRestoreTapped:) forControlEvents:UIControlEventTouchUpInside];
     box.restoreBtn = bRest;
@@ -587,10 +596,16 @@
     return box;
 }
 
-#pragma mark - 顶部紧凑机型/实时制式单行条（36pt 高，圆角 14）
+#pragma mark - 顶部可选模式与实时制式胶囊（真 Liquid Glass，点击切换首选模式）
+
+- (NSString *)preferredInstallMode {
+    NSString *m = [NSUserDefaults.standardUserDefaults stringForKey:@"preferred_install_mode"];
+    if ([m isEqualToString:@"full"] || [m isEqualToString:@"compat"]) return m;
+    return @"auto";
+}
 
 - (UIView *)buildDeviceModePill {
-    SA_GlassCard *card = [[SA_GlassCard alloc] initWithRadius:14.0 interactive:NO];
+    SA_GlassCard *card = [[SA_GlassCard alloc] initWithRadius:14.0 interactive:YES];
     card.translatesAutoresizingMaskIntoConstraints = NO;
 
     SA_PressableRow *pill = [[SA_PressableRow alloc] init];
@@ -618,22 +633,22 @@
     _deviceModeLabel = lbl;
 
     UILabel *radioLbl = nil;
-    UIView *radioPill = SA_MakeBadgePill(@"…", CBNBlue(), [CBNBlue() colorWithAlphaComponent:0.12], &radioLbl);
+    UIView *radioPill = SA_MakeBadgePill(@"…", CBNBlue(), [CBNBlue() colorWithAlphaComponent:0.13], &radioLbl);
     _radioPillLabel = radioLbl;
 
-    UIImageSymbolConfiguration *chCfg = [UIImageSymbolConfiguration configurationWithPointSize:10.5 weight:UIFontWeightSemibold];
-    UIImageView *arrow = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right" withConfiguration:chCfg]];
-    arrow.tintColor = [UIColor tertiaryLabelColor];
+    UIImageSymbolConfiguration *chCfg = [UIImageSymbolConfiguration configurationWithPointSize:10.0 weight:UIFontWeightBold];
+    UIImageView *arrow = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.down" withConfiguration:chCfg]];
+    arrow.tintColor = CBNBlue();
     arrow.translatesAutoresizingMaskIntoConstraints = NO;
-    [arrow.widthAnchor constraintEqualToConstant:9].active = YES;
+    [arrow.widthAnchor constraintEqualToConstant:11].active = YES;
     [arrow setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [arrow setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
 
     UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[iv, lbl, radioPill, arrow]];
     row.axis = UILayoutConstraintAxisHorizontal;
     row.alignment = UIStackViewAlignmentCenter;
-    row.spacing = 7;
-    row.layoutMargins = UIEdgeInsetsMake(7, 12, 7, 11);
+    row.spacing = 6;
+    row.layoutMargins = UIEdgeInsetsMake(6, 12, 6, 11);
     row.layoutMarginsRelativeArrangement = YES;
     row.translatesAutoresizingMaskIntoConstraints = NO;
 
@@ -648,7 +663,7 @@
         [row.bottomAnchor constraintEqualToAnchor:pill.contentView.bottomAnchor],
         [row.leadingAnchor constraintEqualToAnchor:pill.contentView.leadingAnchor],
         [row.trailingAnchor constraintEqualToAnchor:pill.contentView.trailingAnchor],
-        [pill.heightAnchor constraintGreaterThanOrEqualToConstant:36]
+        [pill.heightAnchor constraintGreaterThanOrEqualToConstant:34]
     ]];
     return card;
 }
@@ -658,27 +673,40 @@
     _lastCompat = compat;
     NSString *risk = compat[@"riskLevel"] ?: @"high_risk";
     NSString *name = compat[@"friendlyName"] ?: compat[@"machine"] ?: @"未知机型";
+    NSString *pref = [self preferredInstallMode];
+    BOOL isHighRisk = [risk isEqualToString:@"high_risk"];
+    BOOL isCaution = [risk isEqualToString:@"caution"];
+
     NSString *sym = @"exclamationmark.octagon.fill";
     UIColor *col = [UIColor systemRedColor];
     NSString *badge = @"高危 · 推荐兼容";
-    if ([risk isEqualToString:@"none"]) {
+    if ([pref isEqualToString:@"full"]) {
+        sym = isHighRisk ? @"exclamationmark.octagon.fill" : @"bolt.fill";
+        col = isHighRisk ? [UIColor systemRedColor] : CBNBlue();
+        badge = isHighRisk ? @"高危 · 已选正常" : @"已选正常模式";
+    } else if ([pref isEqualToString:@"compat"]) {
+        sym = @"shield.lefthalf.filled";
+        col = isCaution ? [UIColor systemOrangeColor] : [UIColor systemTealColor];
+        badge = @"已选兼容模式";
+    } else if ([risk isEqualToString:@"none"]) {
         sym = @"checkmark.seal.fill";
         col = CBNGreen();
-        badge = @"推荐正常模式";
-    } else if ([risk isEqualToString:@"caution"]) {
+        badge = @"正常模式（推荐）";
+    } else if (isCaution) {
         sym = @"exclamationmark.triangle.fill";
         col = [UIColor systemOrangeColor];
-        badge = @"推荐兼容模式";
+        badge = @"兼容模式（推荐）";
     }
     UIImageSymbolConfiguration *ic = [UIImageSymbolConfiguration configurationWithPointSize:13.5 weight:UIFontWeightSemibold];
     _deviceIconView.image = [UIImage systemImageNamed:sym withConfiguration:ic];
     _deviceIconView.tintColor = col;
     _deviceModeLabel.text = [NSString stringWithFormat:@"%@ · %@", name, badge];
-    _deviceModeLabel.textColor = [risk isEqualToString:@"high_risk"] ? col : CBNInk();
+    _deviceModeLabel.textColor = (isHighRisk && ![pref isEqualToString:@"compat"]) ? [UIColor systemRedColor] : CBNInk();
     [self updateDevicePillAccessibilityWithRadio:_radioPillLabel.text];
 }
 
 - (void)onTapDevicePill {
+    if (_isBusy) return;
     NSDictionary *c = _lastCompat ?: [eng deviceCompatibilityInfo];
     NSString *name = c[@"friendlyName"] ?: @"未知";
     NSString *machine = c[@"machine"] ?: @"-";
@@ -686,28 +714,152 @@
     NSString *priV = [c[@"priVersion"] length] ? c[@"priVersion"] : @"默认/未声明";
     NSString *priN = [c[@"priName"] isKindOfClass:[NSString class]] ? [(NSString *)c[@"priName"] lastPathComponent] : @"";
     NSString *priLine = priN.length ? [NSString stringWithFormat:@"%@（%@）", priV, priN] : priV;
-    NSString *msg = [NSString stringWithFormat:@"设备：%@（%@）\n板号：%@ · PRI：%@\n\n%@",
-                     name, machine, board, priLine, c[@"reason"] ?: @""];
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"机型与基带识别" message:msg preferredStyle:UIAlertControllerStyleAlert];
+    NSString *risk = c[@"riskLevel"] ?: @"high_risk";
+    NSString *recMode = c[@"recommendedMode"] ?: @"compat";
+    BOOL isHighRisk = [risk isEqualToString:@"high_risk"];
+    BOOL recFull = [recMode isEqualToString:@"full"];
+    NSString *pref = [self preferredInstallMode];
+
+    NSString *badgeText = isHighRisk ? @"高危机型 · 推荐兼容" : (recFull ? @"X80 支持 · 推荐正常" : @"推荐兼容模式");
+    UIColor *badgeColor = isHighRisk ? [UIColor systemRedColor] : (recFull ? CBNGreen() : [UIColor systemOrangeColor]);
+    NSString *summary = [NSString stringWithFormat:@"设备：%@（%@）· 板号：%@ · PRI：%@\n%@", name, machine, board, priLine, c[@"reason"] ?: @""];
+
+    NSArray *options = @[
+        @{
+            @"key": @"auto",
+            @"title": @"自动推荐（按机型）",
+            @"subtitle": [NSString stringWithFormat:@"当前设备默认推荐「%@」，切换后记住偏好。", recFull ? @"正常模式" : @"兼容模式"],
+            @"tag": [pref isEqualToString:@"auto"] ? @"当前" : @"默认",
+            @"tagColor": [pref isEqualToString:@"auto"] ? CBNBlue() : CBNGreen(),
+            @"accent": CBNGreen(),
+            @"icon": @"sparkles"
+        },
+        @{
+            @"key": @"full",
+            @"title": @"正常模式",
+            @"subtitle": isHighRisk
+                ? @"强行写入高通 X80 官方 Overlay 与 PRI；非高通基带极可能导致无服务。"
+                : @"写入官方 Overlay 与匹配 PRI，完整启用 5G/5GA、独立 5G 与 VoNR。",
+            @"tag": [pref isEqualToString:@"full"] ? @"当前" : (isHighRisk ? @"高危" : (recFull ? @"推荐" : @"自选")),
+            @"tagColor": [pref isEqualToString:@"full"] ? CBNBlue() : (isHighRisk ? [UIColor systemRedColor] : (recFull ? CBNGreen() : [UIColor systemOrangeColor])),
+            @"accent": isHighRisk ? [UIColor systemRedColor] : CBNBlue(),
+            @"icon": isHighRisk ? @"exclamationmark.triangle.fill" : @"bolt.fill",
+            @"destructive": @(isHighRisk)
+        },
+        @{
+            @"key": @"compat",
+            @"title": @"兼容模式",
+            @"subtitle": @"保留本机原生 PRI 与软链不动，仅开启 5G / SA / VoNR / NRCA 开关。",
+            @"tag": [pref isEqualToString:@"compat"] ? @"当前" : (!recFull ? @"推荐" : @"保守"),
+            @"tagColor": [pref isEqualToString:@"compat"] ? CBNBlue() : (!recFull ? CBNGreen() : CBNSub()),
+            @"accent": [UIColor systemTealColor],
+            @"icon": @"shield.lefthalf.filled"
+        }
+    ];
+
     __weak typeof(self) ws = self;
-    [a addAction:[UIAlertAction actionWithTitle:@"查看支持机型" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
-        [ws jumpToToolsGuideTopic:@"models"];
-    }]];
-    [a addAction:[UIAlertAction actionWithTitle:@"查看日志摘要" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
-        [ws onOpenLogs];
-    }]];
-    [a addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleCancel handler:nil]];
-    [self presentViewController:a animated:YES completion:nil];
+    ModeSelectSheetController *sheetVC = [[ModeSelectSheetController alloc] initWithTitle:@"选择默认运行模式"
+                                                                                badgeText:badgeText
+                                                                               badgeColor:badgeColor
+                                                                              summaryText:summary
+                                                                              warningText:(isHighRisk ? @"提示：C1 / C1X / C2 与 ≤iPhone 13 机型切正常模式有较高无服务风险。" : nil)
+                                                                                  options:options
+                                                                                 onSelect:^(NSString *modeKey) {
+        ViewController *s = ws;
+        if (!s) return;
+        if (isHighRisk && [modeKey isEqualToString:@"full"]) {
+            UIAlertController *cf = [UIAlertController alertControllerWithTitle:@"将默认模式设为「正常模式（高危）」？"
+                message:[NSString stringWithFormat:@"当前设备为「%@」（%@），强行写入高通 X80 PRI 极可能导致无服务。\n\n确认切换默认首选模式？每次点「开启」时仍会弹窗让你核对。", name, machine]
+                preferredStyle:UIAlertControllerStyleAlert];
+            [cf addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+            [cf addAction:[UIAlertAction actionWithTitle:@"确认设为正常模式" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _2) {
+                ViewController *s2 = ws;
+                if (!s2) return;
+                [NSUserDefaults.standardUserDefaults setObject:@"full" forKey:@"preferred_install_mode"];
+                [s2 applyCompatInfo:c];
+            }]];
+            [s presentViewController:cf animated:YES completion:nil];
+            return;
+        }
+        [NSUserDefaults.standardUserDefaults setObject:modeKey forKey:@"preferred_install_mode"];
+        [s applyCompatInfo:c];
+    }];
+    [self presentModeSheet:sheetVC];
 }
 
-#pragma mark - 赞助商海报（原图零裁切 + 同心圆角 18 / pad 6 -> 12）
+#pragma mark - 独立赞赏入口条（放在赞助商海报正上方，1 步弹半屏收款码）
+
+- (UIView *)buildDonatePill {
+    SA_GlassCard *card = [[SA_GlassCard alloc] initWithRadius:14.0 interactive:YES];
+    card.translatesAutoresizingMaskIntoConstraints = NO;
+    [card.heightAnchor constraintGreaterThanOrEqualToConstant:36].active = YES;
+
+    SA_PressableRow *btn = [[SA_PressableRow alloc] init];
+    btn.translatesAutoresizingMaskIntoConstraints = NO;
+    btn.accessibilityLabel = @"请作者喝奶茶，赞赏支持";
+    btn.accessibilityHint = @"弹出支付宝和微信收款码";
+    [btn addTarget:self action:@selector(onOpenDonate) forControlEvents:UIControlEventTouchUpInside];
+
+    UIImageSymbolConfiguration *cupCfg = [UIImageSymbolConfiguration configurationWithPointSize:13.5 weight:UIFontWeightSemibold];
+    UIImageView *cupIV = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"cup.and.saucer.fill" withConfiguration:cupCfg]];
+    cupIV.tintColor = [UIColor systemOrangeColor];
+    cupIV.contentMode = UIViewContentModeScaleAspectFit;
+    cupIV.translatesAutoresizingMaskIntoConstraints = NO;
+    [cupIV setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+
+    UILabel *tL = [[UILabel alloc] init];
+    tL.text = @"请作者喝奶茶 · 赞赏";
+    tL.font = SA_DynamicFont(UIFontTextStyleFootnote, 13.0, UIFontWeightSemibold);
+    tL.adjustsFontForContentSizeCategory = YES;
+    tL.textColor = CBNInk();
+    tL.numberOfLines = 1;
+
+    UILabel *rL = [[UILabel alloc] init];
+    rL.text = @"支付宝 / 微信";
+    rL.font = SA_DynamicFont(UIFontTextStyleCaption1, 11.5, UIFontWeightRegular);
+    rL.adjustsFontForContentSizeCategory = YES;
+    rL.textColor = CBNSub();
+    rL.numberOfLines = 1;
+    [rL setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+
+    UIImageSymbolConfiguration *chCfg = [UIImageSymbolConfiguration configurationWithPointSize:10.5 weight:UIFontWeightSemibold];
+    UIImageView *arrow = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right" withConfiguration:chCfg]];
+    arrow.tintColor = [UIColor tertiaryLabelColor];
+    arrow.translatesAutoresizingMaskIntoConstraints = NO;
+    [arrow.widthAnchor constraintEqualToConstant:9].active = YES;
+    [arrow setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[cupIV, tL, rL, arrow]];
+    row.axis = UILayoutConstraintAxisHorizontal;
+    row.alignment = UIStackViewAlignmentCenter;
+    row.spacing = 6;
+    row.layoutMargins = UIEdgeInsetsMake(6, 13, 6, 11);
+    row.layoutMarginsRelativeArrangement = YES;
+    row.translatesAutoresizingMaskIntoConstraints = NO;
+
+    [btn.contentView addSubview:row];
+    [card.contentView addSubview:btn];
+    [NSLayoutConstraint activateConstraints:@[
+        [btn.topAnchor constraintEqualToAnchor:card.contentView.topAnchor],
+        [btn.bottomAnchor constraintEqualToAnchor:card.contentView.bottomAnchor],
+        [btn.leadingAnchor constraintEqualToAnchor:card.contentView.leadingAnchor],
+        [btn.trailingAnchor constraintEqualToAnchor:card.contentView.trailingAnchor],
+        [row.topAnchor constraintEqualToAnchor:btn.contentView.topAnchor],
+        [row.bottomAnchor constraintEqualToAnchor:btn.contentView.bottomAnchor],
+        [row.leadingAnchor constraintEqualToAnchor:btn.contentView.leadingAnchor],
+        [row.trailingAnchor constraintEqualToAnchor:btn.contentView.trailingAnchor]
+    ]];
+    return card;
+}
+
+#pragma mark - 赞助商海报（原图零裁切 + 真 Liquid Glass 边框 18 / pad 5 -> 13）
 
 - (UIView *)buildSponsorPosterCard {
     NSString *p = [[NSBundle mainBundle] pathForResource:@"sponsor_banner" ofType:@"jpg"];
     UIImage *img = p ? [UIImage imageWithContentsOfFile:p] : nil;
     if (!img) return nil;
 
-    SA_GlassCard *card = [[SA_GlassCard alloc] initWithRadius:18.0 interactive:NO];
+    SA_GlassCard *card = [[SA_GlassCard alloc] initWithRadius:18.0 interactive:YES];
     card.translatesAutoresizingMaskIntoConstraints = NO;
 
     SA_PressableRow *tap = [[SA_PressableRow alloc] init];
@@ -718,8 +870,8 @@
     UIView *cv = tap.contentView;
 
     UIView *imgWrap = [[UIView alloc] init];
-    // 同心圆角：外卡 18 - padding 6 = 内图 12
-    SA_ApplySquircle(imgWrap, 12.0);
+    // 同心圆角：外卡 18 - padding 5 = 内图 13
+    SA_ApplySquircle(imgWrap, 13.0);
     imgWrap.clipsToBounds = YES;
     imgWrap.backgroundColor = [UIColor secondarySystemFillColor];
     imgWrap.translatesAutoresizingMaskIntoConstraints = NO;
@@ -752,10 +904,10 @@
         [tap.leadingAnchor constraintEqualToAnchor:card.contentView.leadingAnchor],
         [tap.trailingAnchor constraintEqualToAnchor:card.contentView.trailingAnchor],
 
-        [imgWrap.topAnchor constraintEqualToAnchor:cv.topAnchor constant:6],
-        [imgWrap.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor constant:-6],
-        [imgWrap.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:6],
-        [imgWrap.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-6],
+        [imgWrap.topAnchor constraintEqualToAnchor:cv.topAnchor constant:5],
+        [imgWrap.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor constant:-5],
+        [imgWrap.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:5],
+        [imgWrap.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-5],
         [imgWrap.heightAnchor constraintEqualToAnchor:imgWrap.widthAnchor multiplier:ratio],
 
         [imgV.topAnchor constraintEqualToAnchor:imgWrap.topAnchor],
@@ -774,99 +926,44 @@
     return card;
 }
 
-#pragma mark - 紧凑单行双区赞赏与开源协议条（38pt 高，首页 1 步直达收款码）
+#pragma mark - 底部独立署名与开源协议区（与赞赏彻底分离）
 
-- (UIView *)buildCompactDonateLicenseBar {
-    SA_GlassCard *card = [[SA_GlassCard alloc] initWithRadius:13.0 interactive:NO];
-    card.translatesAutoresizingMaskIntoConstraints = NO;
-    [card.heightAnchor constraintGreaterThanOrEqualToConstant:38].active = YES;
+- (UIView *)buildFooterAttribution {
+    UIStackView *st = [[UIStackView alloc] init];
+    st.axis = UILayoutConstraintAxisVertical;
+    st.alignment = UIStackViewAlignmentCenter;
+    st.spacing = 1;
+    st.layoutMargins = UIEdgeInsetsMake(2, 8, 2, 8);
+    st.layoutMarginsRelativeArrangement = YES;
 
-    // 左侧主区：暖橙茶杯 + 「请作者喝奶茶 · 赞赏」→ 原生半屏弹出 DonateViewController
-    SA_PressableRow *donateBtn = [[SA_PressableRow alloc] init];
-    donateBtn.translatesAutoresizingMaskIntoConstraints = NO;
-    donateBtn.accessibilityLabel = @"请作者喝奶茶，赞赏支持";
-    donateBtn.accessibilityHint = @"弹出支付宝和微信收款码";
-    [donateBtn addTarget:self action:@selector(onOpenDonate) forControlEvents:UIControlEventTouchUpInside];
+    NSString *verText = [NSString stringWithFormat:@"v%@ (build %@) · 纯本地无联网\n开源免费 (GPL-3.0) · biglod · github.com/biglod/iphone18promax5ga",
+                         [StandaloneEngine appVersionShort], [StandaloneEngine appBuildString]];
+    UILabel *verL = [[UILabel alloc] init];
+    verL.text = verText;
+    verL.font = SA_DynamicFont(UIFontTextStyleCaption2, 10.5, UIFontWeightRegular);
+    verL.adjustsFontForContentSizeCategory = YES;
+    verL.textColor = [UIColor tertiaryLabelColor];
+    verL.textAlignment = NSTextAlignmentCenter;
+    verL.numberOfLines = 2;
+    [st addArrangedSubview:verL];
 
-    UIImageSymbolConfiguration *cupCfg = [UIImageSymbolConfiguration configurationWithPointSize:13.5 weight:UIFontWeightSemibold];
-    UIImageView *cupIV = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"cup.and.saucer.fill" withConfiguration:cupCfg]];
-    cupIV.tintColor = [UIColor systemOrangeColor];
-    cupIV.contentMode = UIViewContentModeScaleAspectFit;
-    cupIV.translatesAutoresizingMaskIntoConstraints = NO;
-    [cupIV setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-
-    UILabel *donateL = [[UILabel alloc] init];
-    donateL.text = @"请作者喝奶茶 · 赞赏";
-    donateL.font = SA_DynamicFont(UIFontTextStyleFootnote, 13.0, UIFontWeightSemibold);
-    donateL.adjustsFontForContentSizeCategory = YES;
-    donateL.textColor = CBNInk();
-    donateL.numberOfLines = 1;
-    donateL.adjustsFontSizeToFitWidth = YES;
-    donateL.minimumScaleFactor = 0.85;
-
-    UIStackView *donateSt = [[UIStackView alloc] initWithArrangedSubviews:@[cupIV, donateL]];
-    donateSt.axis = UILayoutConstraintAxisHorizontal;
-    donateSt.alignment = UIStackViewAlignmentCenter;
-    donateSt.spacing = 6;
-    donateSt.translatesAutoresizingMaskIntoConstraints = NO;
-    [donateBtn.contentView addSubview:donateSt];
-    [NSLayoutConstraint activateConstraints:@[
-        [donateSt.topAnchor constraintGreaterThanOrEqualToAnchor:donateBtn.contentView.topAnchor constant:7],
-        [donateSt.bottomAnchor constraintLessThanOrEqualToAnchor:donateBtn.contentView.bottomAnchor constant:-7],
-        [donateSt.centerYAnchor constraintEqualToAnchor:donateBtn.contentView.centerYAnchor],
-        [donateSt.leadingAnchor constraintEqualToAnchor:donateBtn.contentView.leadingAnchor constant:12],
-        [donateSt.trailingAnchor constraintLessThanOrEqualToAnchor:donateBtn.contentView.trailingAnchor constant:-8]
-    ]];
-
-    // 垂直细分割线
-    UIView *vSep = [[UIView alloc] init];
-    vSep.backgroundColor = [UIColor separatorColor];
-    vSep.alpha = 0.55;
-    vSep.translatesAutoresizingMaskIntoConstraints = NO;
-    [vSep.widthAnchor constraintEqualToConstant:SA_HairlineHeight()].active = YES;
-
-    // 右侧轻量区：GPL-3.0 首页署名 + 一键打开开源协议弹窗
-    SA_PressableRow *licBtn = [[SA_PressableRow alloc] init];
-    licBtn.translatesAutoresizingMaskIntoConstraints = NO;
-    licBtn.accessibilityLabel = @"GPL-3.0 开源协议与作者 biglod 声明";
-    [licBtn addTarget:self action:@selector(onOpenLicense) forControlEvents:UIControlEventTouchUpInside];
-    [licBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-    [licBtn setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-
-    UILabel *licL = [[UILabel alloc] init];
-    licL.text = @"GPL-3.0 · biglod";
-    licL.font = SA_DynamicFont(UIFontTextStyleCaption1, 11.5, UIFontWeightMedium);
-    licL.adjustsFontForContentSizeCategory = YES;
-    licL.textColor = CBNSub();
-    licL.numberOfLines = 1;
-    licL.translatesAutoresizingMaskIntoConstraints = NO;
-    [licBtn.contentView addSubview:licL];
-    [NSLayoutConstraint activateConstraints:@[
-        [licL.topAnchor constraintGreaterThanOrEqualToAnchor:licBtn.contentView.topAnchor constant:7],
-        [licL.bottomAnchor constraintLessThanOrEqualToAnchor:licBtn.contentView.bottomAnchor constant:-7],
-        [licL.centerYAnchor constraintEqualToAnchor:licBtn.contentView.centerYAnchor],
-        [licL.leadingAnchor constraintEqualToAnchor:licBtn.contentView.leadingAnchor constant:12],
-        [licL.trailingAnchor constraintEqualToAnchor:licBtn.contentView.trailingAnchor constant:-12]
-    ]];
-
-    [card.contentView addSubview:donateBtn];
-    [card.contentView addSubview:vSep];
-    [card.contentView addSubview:licBtn];
-    [NSLayoutConstraint activateConstraints:@[
-        [donateBtn.topAnchor constraintEqualToAnchor:card.contentView.topAnchor],
-        [donateBtn.bottomAnchor constraintEqualToAnchor:card.contentView.bottomAnchor],
-        [donateBtn.leadingAnchor constraintEqualToAnchor:card.contentView.leadingAnchor],
-        [donateBtn.trailingAnchor constraintEqualToAnchor:vSep.leadingAnchor],
-
-        [vSep.centerYAnchor constraintEqualToAnchor:card.contentView.centerYAnchor],
-        [vSep.heightAnchor constraintEqualToConstant:18],
-        [vSep.trailingAnchor constraintEqualToAnchor:licBtn.leadingAnchor],
-
-        [licBtn.topAnchor constraintEqualToAnchor:card.contentView.topAnchor],
-        [licBtn.bottomAnchor constraintEqualToAnchor:card.contentView.bottomAnchor],
-        [licBtn.trailingAnchor constraintEqualToAnchor:card.contentView.trailingAnchor]
-    ]];
-    return card;
+    UIButtonConfiguration *bCfg = [UIButtonConfiguration plainButtonConfiguration];
+    bCfg.title = @"开源协议与版权声明";
+    bCfg.baseForegroundColor = CBNBlue();
+    bCfg.image = [UIImage systemImageNamed:@"checkmark.shield" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:11.0 weight:UIFontWeightSemibold]];
+    bCfg.imagePadding = 4.0;
+    bCfg.contentInsets = NSDirectionalEdgeInsetsMake(4, 12, 4, 12);
+    UIFont *bf = SA_DynamicFont(UIFontTextStyleCaption1, 11.5, UIFontWeightMedium);
+    bCfg.titleTextAttributesTransformer = ^NSDictionary<NSAttributedStringKey, id> *(NSDictionary<NSAttributedStringKey, id> *incoming) {
+        NSMutableDictionary *out = [incoming mutableCopy] ?: [NSMutableDictionary dictionary];
+        out[NSFontAttributeName] = bf;
+        return out;
+    };
+    UIButton *bLic = [UIButton buttonWithConfiguration:bCfg primaryAction:nil];
+    [bLic.heightAnchor constraintGreaterThanOrEqualToConstant:28].active = YES;
+    [bLic addTarget:self action:@selector(onOpenLicense) forControlEvents:UIControlEventTouchUpInside];
+    [st addArrangedSubview:bLic];
+    return st;
 }
 
 #pragma mark - 状态刷新与运营商选择
@@ -1034,8 +1131,9 @@
         }
     }
     NSString *sub = [parts componentsJoinedByString:@" · "];
-    if (![b.subStatusLabel.text isEqualToString:sub]) b.subStatusLabel.text = sub;
-    b.subStatusLabel.hidden = (sub.length == 0);
+    NSString *shown = sub.length ? sub : @" ";
+    if (![b.subStatusLabel.text isEqualToString:shown]) b.subStatusLabel.text = shown;
+    b.subStatusLabel.hidden = NO;
 }
 
 - (NSString *)plmnKeyForSlot:(NSString *)slot {
@@ -1060,7 +1158,7 @@
     cfg.image = [UIImage systemImageNamed:@"chevron.down" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:8 weight:UIFontWeightBold]];
     cfg.imagePlacement = NSDirectionalRectEdgeTrailing;
     cfg.imagePadding = 2.5;
-    cfg.contentInsets = NSDirectionalEdgeInsetsMake(2, 6, 2, 2);
+    cfg.contentInsets = NSDirectionalEdgeInsetsMake(6, 8, 6, 2);
     UIFont *pf = SA_DynamicFont(UIFontTextStyleCaption1, 11.5, UIFontWeightMedium);
     cfg.titleTextAttributesTransformer = ^NSDictionary<NSAttributedStringKey, id> *(NSDictionary<NSAttributedStringKey, id> *incoming) {
         NSMutableDictionary *out = [incoming mutableCopy] ?: [NSMutableDictionary dictionary];
@@ -1309,10 +1407,12 @@
 
     NSString *title = [eng carrierTitleForType:cType];
     NSString *recMode = compat[@"recommendedMode"] ?: @"compat";
+    NSString *prefMode = [self preferredInstallMode];
     NSString *risk = compat[@"riskLevel"] ?: @"high_risk";
     BOOL isHighRisk = [risk isEqualToString:@"high_risk"];
     BOOL isCaution = [risk isEqualToString:@"caution"];
     BOOL recFull = [recMode isEqualToString:@"full"];
+    BOOL preferFullFirst = [prefMode isEqualToString:@"full"] || ([prefMode isEqualToString:@"auto"] && recFull);
     BOOL isRoam = [cType isEqualToString:@"hkroam"];
     NSString *friendly = compat[@"friendlyName"] ?: compat[@"machine"] ?: @"当前设备";
     NSString *machine = compat[@"machine"] ?: @"未知";
@@ -1341,64 +1441,37 @@
             @"icon": @"globe.asia.australia.fill",
             @"destructive": @(isHighRisk)
         }];
-    } else if (recFull) {
-        [options addObject:@{
+    } else {
+        NSDictionary *fullOpt = @{
             @"key": @"full",
             @"title": @"正常模式开启",
-            @"subtitle": @"写入官方 Overlay 与匹配 PRI，完整启用 5G/5GA、独立 5G 与 VoNR。",
-            @"tag": @"推荐",
-            @"tagColor": CBNGreen(),
-            @"accent": CBNBlue(),
-            @"icon": @"bolt.fill"
-        }];
-        [options addObject:@{
-            @"key": @"compat",
-            @"title": @"兼容模式开启",
-            @"subtitle": @"保留原生 PRI 与软链不动，仅开启 5G / SA / VoNR / NRCA 开关。",
-            @"tag": @"保守",
-            @"tagColor": CBNSub(),
-            @"accent": [UIColor systemTealColor],
-            @"icon": @"shield.lefthalf.filled"
-        }];
-    } else if (isHighRisk) {
-        [options addObject:@{
+            @"subtitle": isHighRisk
+                ? @"强行写入高通 X80 官方 Overlay 与 PRI；对 C1/C1X/C2 等基带极可能导致无服务。"
+                : (recFull
+                    ? @"写入官方 Overlay 与匹配 PRI，完整启用 5G/5GA、独立 5G 与 VoNR。"
+                    : @"写入官方 Overlay 与 PRI（同 v1.4.5），部分机型速率更高，少数情况可能掉信号。"),
+            @"tag": [prefMode isEqualToString:@"full"] ? @"已选" : (isHighRisk ? @"高危" : (recFull ? @"推荐" : @"自选")),
+            @"tagColor": [prefMode isEqualToString:@"full"] ? CBNBlue() : (isHighRisk ? [UIColor systemRedColor] : (recFull ? CBNGreen() : [UIColor systemOrangeColor])),
+            @"accent": isHighRisk ? [UIColor systemRedColor] : (recFull ? CBNBlue() : [UIColor systemOrangeColor]),
+            @"icon": isHighRisk ? @"exclamationmark.triangle.fill" : (recFull ? @"bolt.fill" : @"bolt.badge.a.fill"),
+            @"destructive": @(isHighRisk || !recFull)
+        };
+        NSDictionary *compatOpt = @{
             @"key": @"compat",
             @"title": @"兼容模式开启",
             @"subtitle": @"保留本机原生 PRI 与软链不动，仅开启 5G / SA / VoNR / NRCA 开关。",
-            @"tag": @"推荐",
-            @"tagColor": CBNGreen(),
-            @"accent": CBNBlue(),
+            @"tag": [prefMode isEqualToString:@"compat"] ? @"已选" : (!recFull ? @"推荐" : @"保守"),
+            @"tagColor": [prefMode isEqualToString:@"compat"] ? CBNBlue() : (!recFull ? CBNGreen() : CBNSub()),
+            @"accent": (recFull ? [UIColor systemTealColor] : CBNBlue()),
             @"icon": @"shield.lefthalf.filled"
-        }];
-        [options addObject:@{
-            @"key": @"full",
-            @"title": @"正常模式开启",
-            @"subtitle": @"强行写入高通 X80 官方 Overlay 与 PRI；对 C1/C1X/C2 等基带极可能导致无服务。",
-            @"tag": @"高危",
-            @"tagColor": [UIColor systemRedColor],
-            @"accent": [UIColor systemRedColor],
-            @"icon": @"exclamationmark.triangle.fill",
-            @"destructive": @YES
-        }];
-    } else {
-        [options addObject:@{
-            @"key": @"compat",
-            @"title": @"兼容模式开启",
-            @"subtitle": @"保留原生 PRI 与软链不动，仅开启 5G / SA / VoNR / NRCA 开关。",
-            @"tag": @"推荐",
-            @"tagColor": CBNGreen(),
-            @"accent": CBNBlue(),
-            @"icon": @"shield.lefthalf.filled"
-        }];
-        [options addObject:@{
-            @"key": @"full",
-            @"title": @"正常模式开启",
-            @"subtitle": @"写入官方 Overlay 与 PRI（同 v1.4.5），部分机型速率更高，少数情况可能掉信号。",
-            @"tag": @"自选",
-            @"tagColor": [UIColor systemOrangeColor],
-            @"accent": [UIColor systemOrangeColor],
-            @"icon": @"bolt.badge.a.fill"
-        }];
+        };
+        if (preferFullFirst) {
+            [options addObject:fullOpt];
+            [options addObject:compatOpt];
+        } else {
+            [options addObject:compatOpt];
+            [options addObject:fullOpt];
+        }
     }
 
     __weak typeof(self) ws = self;

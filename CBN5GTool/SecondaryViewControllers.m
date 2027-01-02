@@ -56,6 +56,7 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.view.backgroundColor = CBNBg();
+    SA_InstallAmbientBackdrop(self.view);
 
     UIScrollView *scroll = [[UIScrollView alloc] init];
     scroll.backgroundColor = [UIColor clearColor];
@@ -131,7 +132,7 @@
     optList.spacing = 10;
     for (NSUInteger i = 0; i < _options.count; i++) {
         NSDictionary *opt = _options[i];
-        SA_GlassCard *card = [[SA_GlassCard alloc] initWithRadius:18.0 interactive:NO];
+        SA_GlassCard *card = [[SA_GlassCard alloc] initWithRadius:18.0 interactive:YES];
         SA_PressableRow *btn = [[SA_PressableRow alloc] init];
         btn.tag = (NSInteger)i;
         btn.usesSubtleScale = YES;
@@ -277,7 +278,8 @@
     _eng = [StandaloneEngine sharedEngine];
     _workQueue = dispatch_queue_create("com.cbn5g.tools.work", DISPATCH_QUEUE_SERIAL);
     self.view.backgroundColor = CBNBg();
-    self.tableView.backgroundColor = CBNBg();
+    self.tableView.backgroundColor = [UIColor clearColor];
+    self.tableView.backgroundView = SA_MakeAmbientBackdropView();
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
     if (self.navigationController) {
         self.navigationController.navigationBar.prefersLargeTitles = YES;
@@ -967,7 +969,8 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.view.backgroundColor = CBNBg();
-    self.tableView.backgroundColor = CBNBg();
+    self.tableView.backgroundColor = [UIColor clearColor];
+    self.tableView.backgroundView = SA_MakeAmbientBackdropView();
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     self.tableView.rowHeight = UITableViewAutomaticDimension;
     self.tableView.estimatedRowHeight = 66;
@@ -1293,6 +1296,7 @@
     [super viewDidLoad];
     self.title = @"赞赏支持";
     self.view.backgroundColor = CBNBg();
+    SA_InstallAmbientBackdrop(self.view);
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     if (self.presentingViewController) {
         self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose target:self action:@selector(onCloseSheet)];
@@ -1497,6 +1501,7 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
     [super viewDidLoad];
     self.title = @"运行日志";
     self.view.backgroundColor = CBNBg();
+    SA_InstallAmbientBackdrop(self.view);
     _ioQueue = dispatch_queue_create("com.cbn5g.logs.io", DISPATCH_QUEUE_SERIAL);
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAction target:self action:@selector(onShareCurrentLog)];
@@ -1508,7 +1513,7 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
         @{@"file": @"exception_last.txt"}
     ];
 
-    // 精简为 2 层顶栏：第 1 层 5 段切换；第 2 层 元信息 + 刷新/更多菜单（USB 开关已迁入高级选项）
+    // 精简为 2 层顶栏：第 1 层 5 段切换；第 2 层 元信息 + 刷新/更多菜单（USB 开关已迁入「工具」页）
     _seg = [[UISegmentedControl alloc] initWithItems:@[@"摘要", @"报告", @"执行", @"启动", @"异常"]];
     NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
     BOOL hasSummary = docs && [NSFileManager.defaultManager fileExistsAtPath:[docs stringByAppendingPathComponent:@"diag_summary_latest.txt"]];
@@ -1848,7 +1853,8 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.view.backgroundColor = CBNBg();
-    self.tableView.backgroundColor = CBNBg();
+    self.tableView.backgroundColor = [UIColor clearColor];
+    self.tableView.backgroundView = SA_MakeAmbientBackdropView();
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     _eng = [StandaloneEngine sharedEngine];
     _manualBackups = @[];
